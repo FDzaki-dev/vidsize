@@ -20,6 +20,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
  *  - `LongPress` (aksi penting: mulai/batal/konfirmasi) -> `EFFECT_HEAVY_CLICK`.
  *  - tipe lain, termasuk `TextHandleMove` (ketukan biasa) -> `EFFECT_CLICK`.
  *
+ * Batch 108: efek bawaan (`EFFECT_CLICK`/`EFFECT_HEAVY_CLICK`) HANYA dipakai bila HAL perangkat benar-benar mendukungnya
+ * (`areAllEffectsSupported == YES`). Di HP yang tak mendukung (umum di motor getar murah), sistem menggantinya dengan pola cadangan
+ * pabrikan yang nyaris tak terasa — itulah "haptic terasa tak terpasang". Di HP itu kini dipakai getaran satu-kali berdurasi tegas,
+ * amplitudo penuh bila motor bisa mengatur amplitudo. HP yang mendukung efek bawaan tidak berubah.
+ *
  * Bila getaran tak bisa dijalankan (tanpa vibrator, API < 26, atau izin VIBRATE ditolak) jatuh ke [fallback].
  */
 class VibratorHapticFeedback(
@@ -28,6 +33,14 @@ class VibratorHapticFeedback(
 ) : HapticFeedback {
 
     private val vibrator: Vibrator? = resolveVibrator(context.applicationContext)
+
+    /** Efek bawaan dipakai hanya bila HAL mendukung pasti; `UNKNOWN`/`NO` jatuh ke getaran satu-kali yang kekuatannya kita tentukan sendiri. */
+    private val predefinedSupported: Boolean = vibrator?.let { target ->
+        target.areAllEffectsSupported(VibrationEffect.EFFECT_CLICK, VibrationEffect.EFFECT_HEAVY_CLICK) ==
+            Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+    } ?: false
+
+    private val amplitudeControl: Boolean = vibrator?.hasAmplitudeControl() ?: false
 
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
         val strong = hapticFeedbackType == HapticFeedbackType.LongPress
@@ -48,18 +61,20 @@ class VibratorHapticFeedback(
 
     @RequiresApi(Build.VERSION_CODES.O)
     private fun effectFor(strong: Boolean): VibrationEffect =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            VibrationEffect.createPredefined(
-                if (strong) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_CLICK
-            )
+        if (predefinedSupported) {
+            VibrationEffect.createPredefined(if (strong) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_CLICK)
         } else {
-            VibrationEffect.createOneShot(if (strong) STRONG_MS else TAP_MS, VibrationEffect.DEFAULT_AMPLITUDE)
+            VibrationEffect.createOneShot(
+                if (strong) STRONG_MS else TAP_MS,
+                if (amplitudeControl) MAX_AMPLITUDE else VibrationEffect.DEFAULT_AMPLITUDE
+            )
         }
 
     private companion object {
         const val TAG = "VidsizeHaptics"
-        const val TAP_MS = 30L
-        const val STRONG_MS = 45L
+        const val TAP_MS = 35L
+        const val STRONG_MS = 55L
+        const val MAX_AMPLITUDE = 255
 
         @Suppress("DEPRECATION")
         fun resolveVibrator(appContext: Context): Vibrator? =

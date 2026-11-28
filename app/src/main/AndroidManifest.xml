@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
@@ -50,9 +51,12 @@
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
+    <!-- Batch 108 (bukti logcat 29 Nov 2026): `WindowOnBackDispatcher: OnBackInvokedCallback is not enabled for the application` (2x) ->
+         callback back sistem (BackHandler Compose) kini terdaftar lewat jalur resmi Android 13+; wajib juga di Android 16 (targetSdk 36). -->
     <application
         android:name=".VideoResizerApp"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
@@ -84,6 +88,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Batch 108 (bukti logcat 29 Nov 2026): `FontsProvider: Unable to query the content provider / DeadObjectException` saat startup =
+             EmojiCompatInitializer (androidx.emoji2, tertarik lewat Compose) menanyai penyedia font GMS di utas latar. Tak dibutuhkan:
+             minSdk 31 (emoji sistem sudah ada) dan tak ada pemakaian EmojiCompat di kode. Hanya inisialisasi itu yang dicabut;
+             ProfileInstaller (inisialisasi startup lain) tetap jalan lewat `tools:node="merge"`. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
 
         <!-- Batch 106: ShizukuProvider menerima binder Shizuku (dibutuhkan Shizuku.pingBinder()/izin); wajib exported + permission ini. -->
         <provider

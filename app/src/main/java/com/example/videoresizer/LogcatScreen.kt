@@ -5,24 +5,47 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,20 +63,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import com.example.videoresizer.ui.theme.DepthCard
 import com.example.videoresizer.ui.theme.DepthIconButton
-import com.example.videoresizer.ui.theme.GpuCachedLayer
-import com.example.videoresizer.ui.theme.depthCardLayerMargin
 import com.example.videoresizer.ui.theme.rememberThemeBackdrop
 import com.example.videoresizer.ui.theme.themeBackdrop
 import java.text.DateFormat
@@ -63,12 +89,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * Batch 107: tab "Logcat Aplikasi" TANPA tampilan log langsung. Sebelumnya (Batch 106) layar mengalirkan `logcat` hidup + "Ikuti ujung";
- * log sentuhan milik app sendiri (VRI[MainActivity] enqueueInputEvent) ikut masuk daftar tiap jari menyentuh layar, sehingga daftar
- * terus terseret ke bawah dan tab tak bisa dipakai. Kini layar hanya memuat tiga hal: (1) status izin Shizuku, (2) tombol aksi
- * pengumpulan log (sekali tekan = satu berkas), (3) riwayat berkas hasil pengumpulan (bagikan / hapus). Daftar DATAR (tanpa kartu
- * timbul per baris) supaya layar diagnostik ini sendiri tak menambah beban GPU; kartu atas memakai `GpuCachedLayer`.
+ * Batch 107: tab "Logcat Aplikasi" TANPA tampilan log langsung (log sentuhan milik app sendiri membuat daftar live terseret ke bawah
+ * terus). Layar hanya memuat status izin Shizuku, aksi pengumpulan log (sekali tekan = satu berkas), dan riwayat berkas.
+ *
+ * Batch 108 (hierarki tampilan): satu jalur baca atas -> bawah: (1) status Shizuku = SATU baris ringkas berwarna (bukan kartu besar;
+ * aksi hanya muncul bila perlu), (2) "Kumpulkan log": satu tombol utama + umpan balik tepat di bawahnya + panel "Dump lanjutan" berisi
+ * baris ber-ikon (tampil nonaktif + keterangan bila Shizuku belum diizinkan, tak lagi disembunyikan), (3) "Riwayat": judul + jumlah +
+ * "Hapus semua", tiap baris = ikon jenis, nama singkat, waktu/ukuran, ikon Bagikan & Hapus (target sentuh 48dp). Semua permukaan DATAR
+ * (warna tipis + garis tepi, tanpa bayangan blur/kartu timbul/lapisan tekstur) supaya layar diagnostik ini tak menambah beban GPU
+ * (jank tab LOGCAT: gpu 11,8-12,6 md > tenggat 11,6 md @120Hz, run 29 Nov 2026).
  */
+
+private val SECTION_GAP = 24.dp
+private val PANEL_SHAPE = RoundedCornerShape(16.dp)
+private val BANNER_SHAPE = RoundedCornerShape(12.dp)
 
 private tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
     is LifecycleOwner -> this
@@ -112,7 +146,7 @@ fun LogcatScreen(onBack: () -> Unit) {
     var pendingDelete by remember { mutableStateOf<List<LogEntry>?>(null) }
     val timeFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
-    /** Galat dicatat mentah (error_*.txt) dan ditampilkan apa adanya di kartu aksi. */
+    /** Galat dicatat mentah (error_*.txt) dan ditampilkan apa adanya di spanduk umpan balik. */
     fun fail(action: String, error: Throwable) {
         CrashLogger.logCaught(context, "LogcatScreen.$action", error)
         message = "$action gagal: ${error.message ?: error.javaClass.simpleName}"
@@ -128,7 +162,7 @@ fun LogcatScreen(onBack: () -> Unit) {
 
     fun startCollect(kind: CollectKind) {
         if (busyKind != null) return
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         busyKind = kind
         message = null
         scope.launch {
@@ -136,11 +170,11 @@ fun LogcatScreen(onBack: () -> Unit) {
             busyKind = null
             outcome
                 .onSuccess { count ->
-                    message = "${kind.label}: $count baris disimpan ke riwayat."
+                    message = "${kind.title()}: $count baris disimpan ke riwayat."
                     messageIsError = false
                     reloadKey++
                 }
-                .onFailure { fail(kind.label, it) }
+                .onFailure { fail(kind.title(), it) }
         }
     }
 
@@ -233,80 +267,57 @@ fun LogcatScreen(onBack: () -> Unit) {
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp)
         ) {
-            item(key = "shizuku", contentType = "card") {
-                GpuCachedLayer(margin = depthCardLayerMargin(), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    ShizukuStatusCard(
-                        status = shizuku,
-                        denied = LogcatSource.shizukuDeniedPermanently(),
-                        onRequest = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            LogcatSource.requestShizukuPermission()
-                        },
-                        onOpenShizuku = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            runCatching { context.startActivity(LogcatSource.shizukuLaunchIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                .onFailure { fail("Buka Shizuku", it) }
-                        }
-                    )
-                }
+            item(key = "shizuku", contentType = "status") {
+                ShizukuStatusPanel(
+                    status = shizuku,
+                    denied = LogcatSource.shizukuDeniedPermanently(),
+                    onRequest = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        LogcatSource.requestShizukuPermission()
+                    },
+                    onOpenShizuku = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        runCatching { context.startActivity(LogcatSource.shizukuLaunchIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure { fail("Buka Shizuku", it) }
+                    }
+                )
             }
-            item(key = "collect", contentType = "card") {
-                GpuCachedLayer(margin = depthCardLayerMargin(), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    CollectCard(
-                        granted = granted,
-                        busyKind = busyKind,
-                        message = message,
-                        isError = messageIsError,
-                        onCollect = ::startCollect
-                    )
-                }
+            item(key = "collect", contentType = "collect") {
+                CollectSection(
+                    granted = granted,
+                    busyKind = busyKind,
+                    message = message,
+                    isError = messageIsError,
+                    onCollect = ::startCollect
+                )
             }
             item(key = "history-header", contentType = "header") {
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Riwayat pengumpulan (${history.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            "Tersimpan di Documents/VideoResizer/logs, maks ${LogcatSource.MAX_HISTORY} terakhir.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                HistoryHeader(
+                    count = history.size,
+                    onClearAll = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        pendingDelete = history
                     }
-                    if (history.isNotEmpty()) {
-                        TextButton(onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            pendingDelete = history
-                        }) { Text("Hapus semua", color = MaterialTheme.colorScheme.error) }
-                    }
-                }
+                )
             }
             if (history.isEmpty()) {
-                item(key = "history-empty", contentType = "empty") {
-                    Text(
-                        if (historyLoaded) "Belum ada log yang dikumpulkan. Tekan salah satu tombol di atas; hasilnya muncul di sini."
-                        else "Memuat riwayat…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                }
+                item(key = "history-empty", contentType = "empty") { HistoryEmpty(loaded = historyLoaded) }
             } else {
                 items(history, key = { it.uri.toString() }, contentType = { "entry" }) { entry ->
-                    val detail = buildString {
-                        append(timeFormat.format(Date(entry.timeMs)))
-                        if (entry.sizeBytes > 0L) {
-                            append(" • ")
-                            append(Formatter.formatShortFileSize(context, entry.sizeBytes))
+                    val detail = remember(entry) {
+                        buildString {
+                            append(timeFormat.format(Date(entry.timeMs)))
+                            if (entry.sizeBytes > 0L) {
+                                append(" • ")
+                                append(Formatter.formatShortFileSize(context, entry.sizeBytes))
+                            }
                         }
                     }
                     HistoryRow(
-                        title = entry.kind?.label ?: entry.name,
+                        kind = entry.kind,
+                        title = entry.kind?.title() ?: entry.name,
                         detail = detail,
                         onShare = { share(entry) },
                         onDelete = {
@@ -320,6 +331,40 @@ fun LogcatScreen(onBack: () -> Unit) {
     }
 }
 
+// ---------------------------------------------------------------- teks & ikon per jenis (khusus layar; label panjang di CollectKind dipakai header berkas)
+
+/** Nama singkat jenis pengumpulan untuk tombol, baris riwayat, dan pesan hasil. */
+private fun CollectKind.title(): String = when (this) {
+    CollectKind.APP_LOG -> "Log aplikasi"
+    CollectKind.ALL_BUFFERS -> "Semua buffer"
+    CollectKind.GFXINFO -> "gfxinfo"
+    CollectKind.MEMINFO -> "meminfo"
+}
+
+/** Satu kalimat pendek: apa isi berkasnya. */
+private fun CollectKind.summary(): String = when (this) {
+    CollectKind.APP_LOG -> hint
+    CollectKind.ALL_BUFFERS -> "Termasuk proses sebelumnya yang sudah mati (crash lama)."
+    CollectKind.GFXINFO -> "Statistik frame GPU/jank untuk membaca beban GPU."
+    CollectKind.MEMINFO -> "Pemakaian memori aplikasi."
+}
+
+private fun CollectKind.icon(): ImageVector = when (this) {
+    CollectKind.APP_LOG -> Icons.Filled.Description
+    CollectKind.ALL_BUFFERS -> Icons.Filled.Layers
+    CollectKind.GFXINFO -> Icons.Filled.Speed
+    CollectKind.MEMINFO -> Icons.Filled.Memory
+}
+
+// ---------------------------------------------------------------- permukaan datar (tanpa bayangan blur / lapisan tekstur)
+
+/** Warna dasar panel datar: tipis di atas latar tema, terbaca di tema gelap maupun terang. */
+@Composable
+private fun panelColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+
+@Composable
+private fun panelBorderColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+
 @Composable
 private fun statusColor(status: ShizukuStatus): Color = when (status) {
     ShizukuStatus.GRANTED -> MaterialTheme.colorScheme.primary
@@ -327,132 +372,359 @@ private fun statusColor(status: ShizukuStatus): Color = when (status) {
     ShizukuStatus.NOT_RUNNING, ShizukuStatus.UNSUPPORTED -> MaterialTheme.colorScheme.error
 }
 
-/** Kartu status izin Shizuku: label status + penjelasan + satu aksi (minta izin / buka Shizuku) bila perlu. */
 @Composable
-private fun ShizukuStatusCard(
+private fun SectionLabel(title: String, caption: String? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        if (caption != null) {
+            Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * Status izin Shizuku sebagai SATU baris ringkas (ikon + "Shizuku · status" + satu kalimat); tombol aksi hanya muncul bila ada yang
+ * bisa dilakukan (Izinkan / Buka). Saat sudah diizinkan, baris ini hanya konfirmasi tenang.
+ */
+@Composable
+private fun ShizukuStatusPanel(
     status: ShizukuStatus,
     denied: Boolean,
     onRequest: () -> Unit,
     onOpenShizuku: () -> Unit
 ) {
-    DepthCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Status Shizuku", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+    val tone = statusColor(status)
+    val headline = when (status) {
+        ShizukuStatus.NOT_RUNNING -> "Tidak aktif"
+        ShizukuStatus.UNSUPPORTED -> "Versi terlalu lama"
+        ShizukuStatus.NO_PERMISSION -> if (denied) "Izin ditolak" else "Belum diizinkan"
+        ShizukuStatus.GRANTED -> "Diizinkan"
+    }
+    val detail = when (status) {
+        ShizukuStatus.NOT_RUNNING -> "Belum terpasang atau belum dijalankan. Hanya log aplikasi ini yang bisa dikumpulkan."
+        ShizukuStatus.UNSUPPORTED -> "Perbarui Shizuku ke versi 11 atau lebih baru, lalu kembali ke sini."
+        ShizukuStatus.NO_PERMISSION ->
+            if (denied) "Buka Shizuku > aplikasi terotorisasi, lalu izinkan Vidsize."
+            else "Shizuku aktif, tetapi Vidsize belum boleh mengambil dump log."
+        ShizukuStatus.GRANTED -> "Semua buffer logcat dan dumpsys tersedia."
+    }
+    val actionLabel = when (status) {
+        ShizukuStatus.NOT_RUNNING, ShizukuStatus.UNSUPPORTED -> "Buka"
+        ShizukuStatus.NO_PERMISSION -> if (denied) "Buka" else "Izinkan"
+        ShizukuStatus.GRANTED -> null
+    }
+    val onAction = if (status == ShizukuStatus.NO_PERMISSION && !denied) onRequest else onOpenShizuku
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = SECTION_GAP)
+            .background(tone.copy(alpha = 0.12f), PANEL_SHAPE)
+            .border(1.dp, tone.copy(alpha = 0.35f), PANEL_SHAPE)
+            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = if (actionLabel != null) 8.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = when (status) {
+                ShizukuStatus.GRANTED -> Icons.Filled.CheckCircle
+                ShizukuStatus.NO_PERMISSION -> Icons.Filled.Warning
+                ShizukuStatus.NOT_RUNNING, ShizukuStatus.UNSUPPORTED -> Icons.Filled.Error
+            },
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "● " + when (status) {
-                    ShizukuStatus.NOT_RUNNING -> "Tidak aktif"
-                    ShizukuStatus.UNSUPPORTED -> "Versi terlalu lama"
-                    ShizukuStatus.NO_PERMISSION -> if (denied) "Izin ditolak" else "Belum diizinkan"
-                    ShizukuStatus.GRANTED -> "Diizinkan"
-                },
-                fontWeight = FontWeight.Bold,
-                color = statusColor(status)
+                "Shizuku · $headline",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                when (status) {
-                    ShizukuStatus.NOT_RUNNING -> "Shizuku belum terpasang atau belum dijalankan. Tanpa Shizuku, hanya log aplikasi ini yang bisa dikumpulkan."
-                    ShizukuStatus.UNSUPPORTED -> "Versi Shizuku terlalu lama (pra-v11). Perbarui Shizuku lalu kembali ke sini."
-                    ShizukuStatus.NO_PERMISSION ->
-                        if (denied) "Izin ditolak permanen. Buka Shizuku > aplikasi terotorisasi, lalu izinkan Vidsize."
-                        else "Shizuku aktif, tetapi Vidsize belum diizinkan membaca/dump log."
-                    ShizukuStatus.GRANTED -> "Shizuku aktif dan izin diberikan: semua buffer logcat + dumpsys tersedia."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            when (status) {
-                ShizukuStatus.NOT_RUNNING, ShizukuStatus.UNSUPPORTED ->
-                    OutlinedButton(onClick = onOpenShizuku) { Text("Buka Shizuku") }
-                ShizukuStatus.NO_PERMISSION ->
-                    if (denied) OutlinedButton(onClick = onOpenShizuku) { Text("Buka Shizuku") }
-                    else OutlinedButton(onClick = onRequest) { Text("Izinkan Shizuku") }
-                ShizukuStatus.GRANTED -> Unit
-            }
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (actionLabel != null) {
+            FilledTonalButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(actionLabel) }
         }
     }
 }
 
-/** Kartu aksi: satu tombol per jenis pengumpulan; opsi Shizuku baru muncul setelah izin diberikan. Hasilnya masuk riwayat, bukan ke layar. */
+/** Bagian "Kumpulkan log": satu tombol utama, umpan balik tepat di bawahnya, lalu dump lanjutan (Shizuku). Hasil masuk riwayat, bukan layar. */
 @Composable
-private fun CollectCard(
+private fun CollectSection(
     granted: Boolean,
     busyKind: CollectKind?,
     message: String?,
     isError: Boolean,
     onCollect: (CollectKind) -> Unit
 ) {
-    DepthCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Kumpulkan log", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = SECTION_GAP), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionLabel("Kumpulkan log", "Satu ketukan menyimpan satu berkas ke riwayat. Isi log tidak ditampilkan di layar.")
+        PrimaryCollectButton(
+            busy = busyKind == CollectKind.APP_LOG,
+            enabled = busyKind == null,
+            onClick = { onCollect(CollectKind.APP_LOG) }
+        )
+        if (message != null) FeedbackBanner(message = message, isError = isError)
+        AdvancedCollectPanel(granted = granted, busyKind = busyKind, onCollect = onCollect)
+    }
+}
+
+@Composable
+private fun PrimaryCollectButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) {
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+            } else {
+                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
             Text(
-                "Satu tekan = satu berkas masuk ke riwayat di bawah. Isi log tidak ditampilkan di layar ini.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (busy) "Mengumpulkan…" else "Kumpulkan log aplikasi",
+                modifier = Modifier.padding(start = 10.dp),
+                fontWeight = FontWeight.SemiBold
             )
-            CollectKind.entries.filter { granted || !it.viaShizuku }.forEach { kind ->
-                CollectOption(
-                    kind = kind,
-                    busy = busyKind == kind,
-                    enabled = busyKind == null,
-                    onClick = { onCollect(kind) }
-                )
-            }
-            if (!granted) {
-                Text(
-                    "Opsi lain (semua buffer, gfxinfo, meminfo) terbuka setelah Shizuku diizinkan.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (message != null) {
-                Text(
-                    message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                )
-            }
         }
+        Text(
+            CollectKind.APP_LOG.hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
     }
 }
 
+/** Hasil terakhir (sukses/galat) sebagai spanduk ber-ikon; dibacakan pembaca layar saat muncul. */
 @Composable
-private fun CollectOption(kind: CollectKind, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val label = if (busy) "Mengumpulkan…" else kind.label
-        if (kind.viaShizuku) {
-            OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(label) }
-        } else {
-            Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(label) }
-        }
-        Text(kind.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun FeedbackBanner(message: String, isError: Boolean) {
+    val tone = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(tone.copy(alpha = 0.12f), BANNER_SHAPE)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = if (isError) Icons.Filled.Error else Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
-/** Satu baris riwayat (datar): judul jenis, waktu • ukuran, aksi Bagikan / Hapus, garis pemisah. */
+/**
+ * Panel "Dump lanjutan" (semua buffer, gfxinfo, meminfo). Selalu tampil supaya pilihannya terlihat; baris nonaktif + keterangan
+ * "Butuh izin Shizuku" selama belum [granted] (dulu disembunyikan sehingga user tak tahu opsi itu ada).
+ */
 @Composable
-private fun HistoryRow(title: String, detail: String, onShare: () -> Unit, onDelete: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(top = 8.dp)) {
+private fun AdvancedCollectPanel(granted: Boolean, busyKind: CollectKind?, onCollect: (CollectKind) -> Unit) {
+    val kinds = remember { CollectKind.entries.filter { it.viaShizuku } }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(panelColor(), PANEL_SHAPE)
+            .border(1.dp, panelBorderColor(), PANEL_SHAPE)
+            .padding(vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                title,
-                style = MaterialTheme.typography.bodyMedium,
+                "Dump lanjutan",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!granted) {
+                Text("Butuh izin Shizuku", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        kinds.forEach { kind ->
+            HorizontalDivider(color = panelBorderColor())
+            AdvancedCollectRow(
+                kind = kind,
+                available = granted,
+                enabled = granted && busyKind == null,
+                busy = busyKind == kind,
+                onClick = { onCollect(kind) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdvancedCollectRow(kind: CollectKind, available: Boolean, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val dim = !available
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = kind.icon(),
+            contentDescription = null,
+            tint = if (dim) scheme.onSurface.copy(alpha = 0.38f) else scheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                kind.title(),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (dim) scheme.onSurface.copy(alpha = 0.38f) else scheme.onSurface
             )
             Text(
-                detail,
+                kind.summary(),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (dim) scheme.onSurfaceVariant.copy(alpha = 0.6f) else scheme.onSurfaceVariant
+            )
+        }
+        if (busy) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                imageVector = if (dim) Icons.Filled.Lock else Icons.Filled.Download,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant.copy(alpha = if (dim) 0.5f else 1f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/** Judul riwayat + jumlah + "Hapus semua" dalam satu baris; lokasi simpan sebagai keterangan satu kalimat di bawahnya. */
+@Composable
+private fun HistoryHeader(count: Int, onClearAll: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Riwayat",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            if (count > 0) {
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (count > 0) {
+                    TextButton(onClick = onClearAll) { Text("Hapus semua", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        Text(
+            "Documents/VideoResizer/logs · maks ${LogcatSource.MAX_HISTORY} terakhir",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun HistoryEmpty(loaded: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            Icons.Filled.FolderOpen,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(36.dp)
+        )
+        Text(
+            if (loaded) "Belum ada log" else "Memuat riwayat…",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (loaded) {
+            Text(
+                "Tekan “Kumpulkan log aplikasi”; berkasnya muncul di sini.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onShare) { Text("Bagikan") }
-            TextButton(onClick = onDelete) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** Satu baris riwayat (datar): ikon jenis, nama singkat, waktu • ukuran, ikon Bagikan & Hapus (48dp), garis pemisah. */
+@Composable
+private fun HistoryRow(kind: CollectKind?, title: String, detail: String, onShare: () -> Unit, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp).background(scheme.primary.copy(alpha = 0.14f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = kind?.icon() ?: Icons.Filled.Description,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = "Bagikan $title", tint = scheme.onSurface)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Hapus $title", tint = scheme.error)
+            }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        HorizontalDivider(color = panelBorderColor())
     }
 }

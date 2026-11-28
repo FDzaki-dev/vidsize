@@ -511,6 +511,7 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 108:** 3 temuan log (callback back sistem diaktifkan, EmojiCompatInitializer dicabut, jank GPU tab Logcat) + layar Logcat Aplikasi dirombak jadi satu jalur baca (baris status Shizuku, satu tombol utama + spanduk hasil, panel Dump lanjutan, riwayat ber-ikon; permukaan datar tanpa kartu timbul) + haptic: efek bawaan hanya bila HAL mendukung, selain itu getaran satu-kali tegas (`Haptics.kt`). Detail: CHANGELOG Batch 108.
 - **Batch 107:** tab Logcat Aplikasi tanpa tampilan log langsung (sebelumnya terseret ke bawah oleh log sentuhan app sendiri): kartu status Shizuku, tombol kumpul log (sekali tekan = satu berkas di `Documents/VideoResizer/logs`; opsi semua buffer/gfxinfo/meminfo muncul setelah Shizuku diizinkan), dan riwayat berkas dengan Bagikan/Hapus.
 - **Batch 106:** jank GPU Ekspor Batch + Riwayat: kelompok chip (Batch) dan kartu (Riwayat) dirender sekali ke tekstur hardware (`GpuCachedLayer`), latar layar-penuh dibake opak, bake kedalaman 3 utas, log jank memuat `tab=`; tab baru **Logcat Aplikasi** (Beranda > Permata tersembunyi): log `--pid` app sendiri + dump via **Shizuku** (semua buffer, `dumpsys gfxinfo`/`meminfo`; izin lewat aplikasi Shizuku, `Shizuku.newProcess` lewat refleksi). NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 106.
 - **Batch 105:** gulir slowmo: `DepthBakery` tak lagi mengosongkan bitmap elemen hidup (latar layar-penuh/ubin/kartu) saat anggaran bake penuh, sehingga tak jatuh ke gambar langsung yang berat; header `jank_*.txt` memuat `Bake:` (slots/evictions/directDraws). NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 105.
@@ -587,7 +588,8 @@ the GitHub Actions route above is much faster in practice.
 - **Laporan lint (Batch 62)**: XML lint menulis `<issue` lalu baris baru, jadi isu dihitung dengan `grep -cE '<issue([[:space:]]|$)'`
   dan diurai dari XML (bukan dari `.txt`). Status lint pada laporan run #2/#3 ("LULUS (0 isu)") salah hitung = NOT VERIFIED.
 - **Haptic (Batch 61)**: `LocalHapticFeedback` di-override SEKALI di akar `MainActivity.setContent` oleh
-  `VibratorHapticFeedback` (`Haptics.kt`, getaran `Vibrator`; `LongPress` = `EFFECT_HEAVY_CLICK`, tipe lain = `EFFECT_CLICK`).
+  `VibratorHapticFeedback` (`Haptics.kt`, getaran `Vibrator`; `LongPress` = `EFFECT_HEAVY_CLICK`, tipe lain = `EFFECT_CLICK`;
+  sejak Batch 108 efek bawaan hanya bila `areAllEffectsSupported == YES`, selain itu `createOneShot` 35/55 md amplitudo penuh).
   Titik panggil baru cukup memakai `LocalHapticFeedback.current` seperti biasa; jangan memanggil `View.performHapticFeedback`
   langsung. Butuh izin `VIBRATE` (normal). Tidak tunduk pada setelan sistem "umpan balik sentuh" (disengaja). Rasa getaran di HP
   belum diverifikasi.

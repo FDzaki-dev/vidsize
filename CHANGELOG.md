@@ -1,5 +1,28 @@
 # Changelog
 
+## Batch 113: mesin Video ke GIF diperbaiki — GIF rusak/blank putih (lebar kode LZW) + proses jauh lebih cepat
+
+User (setelah v112; `Vidsize_v112.zip` + `Vidsize_laporan-untuk-claude_run53.zip`): "0 temuan, tapi saya bertanya-tanya. kenapa engineering gif buatan lu kalah jauh dari engineering app gif di play store. udah compile nya lambat banget, output nya pun kalau bukan rusak ya nge blank putih!!"
+
+**Laporan run #53 (commit 2379247a, 2026-11-28 23:28 UTC; semua exit Gradle 0):** ArchUnit LULUS 13/0 · SpotBugs 0 · tes 40 lulus · detekt 0 · lintDebug 0 · peringatan kompilator 0. Seluruh temuan Batch 112 tuntas. Laporan statis TIDAK bisa melihat bug ini: tak satu pun tes memeriksa isi GIF yang dihasilkan ("tes unit lulus" bukan bukti perilaku).
+
+**Akar "rusak / blank putih" (TERBUKTI, bukan dugaan):** `GifEncoder.writeLzwImageData` menaikkan lebar kode setelah menambah entri bila `nextCode > maxCode` (= `2^codeSize - 1`). Decoder GIF menambah entri satu langkah di belakang encoder, jadi lebar baru baru boleh dipakai ketika entri berkode `2^codeSize` sudah ditambahkan (`nextCode > 2^codeSize`). Encoder lama berpindah ke 10 bit pada kode ke-255, decoder masih membaca 9 bit -> seluruh aliran piksel sesudahnya salah. Setiap frame >254 kode (praktis semua) rusak: penampil menampilkan sampah, error, atau kosong/putih. Reproduksi: `GifEncoder.kt` v112 dikompilasi dgn kotlinc 1.9.24 lalu didekode `javax.imageio`: 4 dari 4 frame uji salah ~97% piksel (palet 2 warna ikut rusak); port Python + Pillow: "broken data stream". Sesudah perbaikan: 0 piksel salah.
+
+**Akar "lambat" (empat sumber):** (1) kamus LZW `HashMap<Long,Int>` = boxing `Long`/`Int` per piksel; (2) `quantizeFrame` mencari warna terdekat dgn 256 iterasi per piksel (~33 juta operasi per frame 480x270, tiap frame, hingga 200 frame); (3) `getFrameAtTime` mendecode ukuran sumber penuh lalu `createScaledBitmap` per frame; (4) `FileOutputStream` tanpa buffer (ribuan `write(Int)` kecil = syscall).
+
+**Perubahan (3 berkas kode):**
+- `GifEncoder.kt`: syarat naik lebar kode -> `nextCode > (1 shl codeSize)`; kamus = tabel hash terbuka Int primitif (8192 slot, hashing Fibonacci, probing linear, kunci `prefix shl 8 or piksel`, dikosongkan per frame dan saat clear), dialokasikan sekali per `encode`. Tetap mandiri (aturan ArchUnit "mandiri"), tanda tangan `encode` tak berubah.
+- `GifExporter.kt`: `quantizeFrame` memakai tabel lookup 15-bit (5-5-5) terisi malas (hasil = warna terdekat eksak dari piksel pertama pada kunci itu; galat rata-rata uji sintetis 22,08 vs 21,48 eksak = kualitas setara, batasnya ada di palet); ekstraksi frame lewat `getScaledFrameAtTime` (+ `BitmapParams` ARGB_8888) hanya bila `probeScaledRequest` membuktikan ukuran keluaran decoder sesuai (menguji urutan lebar/tinggi biasa lalu terbalik; sumber terputar 90/270 dihitung); gagal/upscale -> jalur lama persis; tulisan `buffered(64 kB)`.
+- `GifEncoderTest.kt` (BARU, 4 tes JUnit 4 JVM murni): round-trip ImageIO untuk palet 256 warna 200x150 berderau (melewati lebar 9-12 bit dan beberapa reset kamus), palet 2/3/4/16 warna, frame datar + 1 piksel, struktur (header GIF89a, trailer 0x3B, ekstensi NETSCAPE2.0). Tes dijalankan terhadap encoder v112 -> 2 GAGAL (88870 dan 3048 piksel salah), terhadap encoder baru -> 4 lulus.
+
+**Ukuran dampak (JVM desktop, BUKAN HP):** encode LZW 100 frame 480x270: 524 ms -> 161 ms; alur ekspor 100 frame 480 px dgn ekstraksi stub: kuantisasi eksak 5644 ms -> LUT 660 ms. Waktu nyata di HP (terutama `getScaledFrameAtTime` vs `getFrameAtTime`) NOT VERIFIED.
+
+**Validasi:** kotlinc 1.9.24: `GifEncoder.kt` + `GifExporter.kt` (terhadap stub Android) + `GifEncoderTest.kt` 0 galat, 0 peringatan; alur `GifExporter.export` penuh (stub) -> dekode ImageIO: 20/20 dan 100/100 frame, ukuran benar pada decoder normal, decoder terbalik lebar/tinggi, dan rotasi 90. detekt-cli 1.23.8 (config proyek, `--build-upon-default-config`): 3 berkas = 0 temuan (sampel sengaja salah terdeteksi, exit 2). ArchUnit tak tersentuh (tes dikecualikan dari impor; `GifEncoder` tetap tanpa dependensi proyek). **NOT VERIFIED:** kompilasi Gradle/Compose, `lintDebug` (API 30 `BitmapParams`/`getScaledFrameAtTime` aman di minSdk 31), tes via Gradle, dan perilaku di HP: kecepatan, ukuran keluaran dari decoder Infinix, GIF terbuka di Galeri/WhatsApp.
+
+**Belum diubah (sengaja):** kualitas warna (palet frekuensi 5-bit tanpa dithering; sumber banding pada gradasi) -> kandidat batch berikutnya (median-cut/NeuQuant + dithering) hanya atas arahan user. Catatan statis di `android-artifact.yml`/README soal daftar tes perilaku belum menyebut `GifEncoderTest` (tak mengubah logika penghitung tes).
+
+**Bila MERAH:** baca `e:` pertama. Kandidat: `GifExporter.kt` (`MediaMetadataRetriever.BitmapParams`, `getScaledFrameAtTime`). Jalur kembali = `Vidsize_v112.zip` (GIF-nya rusak; hanya untuk membuktikan build).
+
 ## Batch 112: seluruh temuan laporan statis run #52 dituntaskan (detekt 1, lint 1, peringatan kompilator 9)
 
 User (setelah v111; `Vidsize_v111.zip` + `Vidsize_laporan-untuk-claude_run52.zip`): "tuntaskan seluruh temuan yang ada!!"

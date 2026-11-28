@@ -15,6 +15,13 @@ import java.io.OutputStream
  */
 object GifEncoder {
 
+    /** Tabel hash kamus LZW: 8192 slot (> 2x batas 4096 entri GIF) agar probing linear tetap pendek. */
+    private const val HASH_BITS = 13
+    private const val HASH_SIZE = 1 shl HASH_BITS
+
+    /** 0x9E3779B1 (hashing Fibonacci) sebagai Int bertanda. */
+    private const val HASH_MULTIPLIER = -1640531535
+
     /**
      * @param width/height pixel size shared by every frame.
      * @param palette RGB packed as 0xRRGGBB, 1-256 entries.
@@ -42,10 +49,13 @@ object GifEncoder {
         writeGlobalColorTable(out, palette, tableSize)
         if (loopForever) writeNetscapeLoopExtension(out)
 
+        // Tabel hash primitif dipakai ulang untuk semua frame (dikosongkan per frame di writeLzwImageData).
+        val hashKeys = IntArray(HASH_SIZE)
+        val hashValues = IntArray(HASH_SIZE)
         for (i in frames.indices) {
             writeGraphicControlExtension(out, delayCentiseconds)
             writeImageDescriptor(out, width, height)
-            writeLzwImageData(out, frames[i], colorBits)
+            writeLzwImageData(out, frames[i], colorBits, hashKeys, hashValues)
         }
 
         out.write(0x3B) // GIF trailer
@@ -119,13 +129,21 @@ object GifEncoder {
     }
 
     /**
-     * Standard GIF/LZW compression of one frame's indexed pixel buffer.
-     * Root codes 0 until (2^minCodeSize - 1) are the palette indices
-     * themselves; new codes are assigned starting right after the reserved
-     * clear/end codes, and the dictionary resets with a fresh clear code
-     * once it hits the 4096-entry ceiling (12-bit max per the GIF spec).
+     * Kompresi GIF/LZW standar satu frame berindeks warna.
+     *
+     * Lebar kode naik SETELAH entri berkode `2^codeSize` ditambahkan (`nextCode > 2^codeSize`): decoder GIF
+     * menambah entri satu langkah di belakang encoder, jadi menaikkan lebar saat `nextCode > 2^codeSize - 1`
+     * (satu kode terlalu cepat) membuat decoder membaca kode dengan lebar salah dan seluruh aliran piksel
+     * rusak (Batch 113). Kamus memakai tabel hash terbuka berkunci Int (`prefix shl 8 or piksel`) tanpa
+     * boxing; kamus penuh (4096 entri) mengirim kode clear lalu mengosongkan tabel.
      */
-    private fun writeLzwImageData(out: OutputStream, pixels: ByteArray, colorBits: Int) {
+    private fun writeLzwImageData(
+        out: OutputStream,
+        pixels: ByteArray,
+        colorBits: Int,
+        hashKeys: IntArray,
+        hashValues: IntArray
+    ) {
         val minCodeSize = colorBits.coerceIn(2, 8)
         out.write(minCodeSize)
 
@@ -133,9 +151,8 @@ object GifEncoder {
         val endCode = clearCode + 1
 
         var codeSize = minCodeSize + 1
-        var maxCode = (1 shl codeSize) - 1
         var nextCode = endCode + 1
-        var dictionary = HashMap<Long, Int>()
+        hashKeys.fill(-1)
 
         val bitWriter = GifLzwBitWriter(out)
         bitWriter.writeCode(clearCode, codeSize)
@@ -144,27 +161,34 @@ object GifEncoder {
             var prefixCode = pixels[0].toInt() and 0xFF
             for (i in 1 until pixels.size) {
                 val k = pixels[i].toInt() and 0xFF
-                val key = (prefixCode.toLong() shl 8) or k.toLong()
-                val existing = dictionary[key]
-                if (existing != null) {
+                val key = (prefixCode shl 8) or k
+                var slot = (key * HASH_MULTIPLIER) ushr (32 - HASH_BITS)
+                var existing = -1
+                while (true) {
+                    val stored = hashKeys[slot]
+                    if (stored == key) {
+                        existing = hashValues[slot]
+                        break
+                    }
+                    if (stored < 0) break
+                    slot = (slot + 1) and (HASH_SIZE - 1)
+                }
+                if (existing >= 0) {
                     prefixCode = existing
                     continue
                 }
                 bitWriter.writeCode(prefixCode, codeSize)
                 if (nextCode < 4096) {
-                    dictionary[key] = nextCode
+                    // `slot` = slot kosong tempat probing berhenti.
+                    hashKeys[slot] = key
+                    hashValues[slot] = nextCode
                     nextCode++
-                    if (nextCode > maxCode && codeSize < 12) {
-                        codeSize++
-                        maxCode = (1 shl codeSize) - 1
-                    }
+                    if (nextCode > (1 shl codeSize) && codeSize < 12) codeSize++
                 } else {
-                    // Dictionary full — reset with a fresh clear code, per
-                    // the standard GIF LZW convention.
+                    // Kamus penuh: kirim clear dan mulai ulang, sesuai konvensi LZW GIF.
                     bitWriter.writeCode(clearCode, codeSize)
-                    dictionary = HashMap()
+                    hashKeys.fill(-1)
                     codeSize = minCodeSize + 1
-                    maxCode = (1 shl codeSize) - 1
                     nextCode = endCode + 1
                 }
                 prefixCode = k

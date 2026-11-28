@@ -39,6 +39,9 @@ object GifExporter {
      */
     const val MAX_FRAMES = 200
 
+    private const val LUT_SIZE = 1 shl 15
+    private const val WRITE_BUFFER_BYTES = 64 * 1024
+
     fun export(
         context: Context,
         sourceUri: Uri,
@@ -76,10 +79,20 @@ object GifExporter {
                 }
             ) {
                 retriever.setDataSource(context, sourceUri)
+                val bitmapParams = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
+                val scaledRequest = probeScaledRequest(retriever, startMs * 1000, bitmapParams, targetWidth)
                 for (i in 0 until frameCount) {
                     val timeMs = startMs + (i * actualIntervalMs).toLong()
-                    val frame = retriever.getFrameAtTime(timeMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST)
-                        ?: continue
+                    val timeUs = timeMs * 1000
+                    val frame = (
+                        if (scaledRequest != null) {
+                            retriever.getScaledFrameAtTime(
+                                timeUs, MediaMetadataRetriever.OPTION_CLOSEST, scaledRequest.first, scaledRequest.second, bitmapParams
+                            )
+                        } else {
+                            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, bitmapParams)
+                        }
+                        ) ?: continue
                     if (frame.width <= 0 || frame.height <= 0) {
                         frame.recycle()
                         continue
@@ -123,9 +136,12 @@ object GifExporter {
         val paletteG = IntArray(palette.size) { (palette[it] shr 8) and 0xFF }
         val paletteB = IntArray(palette.size) { palette[it] and 0xFF }
 
+        // Tabel lookup 15-bit (5-5-5) warna -> indeks palet, terisi malas dan dipakai bersama semua frame.
+        val paletteLut = ShortArray(LUT_SIZE) { -1 }
+
         val indexedFrames = ArrayList<ByteArray>(consistentBitmaps.size)
         for ((i, bmp) in consistentBitmaps.withIndex()) {
-            indexedFrames.add(quantizeFrame(bmp, paletteR, paletteG, paletteB, width, height))
+            indexedFrames.add(quantizeFrame(bmp, paletteR, paletteG, paletteB, paletteLut, width, height))
             bmp.recycle()
             onProgress((40 + ((i + 1) * 50) / consistentBitmaps.size).coerceIn(40, 90))
         }
@@ -139,7 +155,7 @@ object GifExporter {
                 GifExportResult.Failure(e.message ?: "Gagal menulis file GIF")
             }
         ) {
-            FileOutputStream(outputFile).use { out ->
+            FileOutputStream(outputFile).buffered(WRITE_BUFFER_BYTES).use { out ->
                 GifEncoder.encode(
                     out = out,
                     width = width,
@@ -153,6 +169,38 @@ object GifExporter {
             onProgress(100)
             GifExportResult.Success(outputFile, indexedFrames.size)
         }
+    }
+
+    /**
+     * Ukuran permintaan [MediaMetadataRetriever.getScaledFrameAtTime] yang terbukti menghasilkan frame selebar
+     * [targetWidth] dengan rasio tampilan sumber (rotasi diperhitungkan), atau null -> jalur lama (decode ukuran
+     * penuh + `createScaledBitmap`). Decode berskala memangkas biaya konversi warna dan memori tiap frame; satu frame
+     * percobaan memastikan decoder perangkat memakai urutan lebar/tinggi yang diharapkan (tak bisa diuji di JVM).
+     */
+    private fun probeScaledRequest(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        params: MediaMetadataRetriever.BitmapParams,
+        targetWidth: Int
+    ): Pair<Int, Int>? {
+        val srcWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return null
+        val srcHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
+        val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        val quarterTurn = rotation == 90 || rotation == 270
+        val displayWidth = if (quarterTurn) srcHeight else srcWidth
+        val displayHeight = if (quarterTurn) srcWidth else srcHeight
+        if (displayWidth <= 0 || displayHeight <= 0 || targetWidth >= displayWidth) return null
+
+        val targetHeight = (displayHeight.toLong() * targetWidth / displayWidth).toInt().coerceAtLeast(1)
+        for ((requestWidth, requestHeight) in listOf(targetWidth to targetHeight, targetHeight to targetWidth)) {
+            val probe = retriever.getScaledFrameAtTime(
+                timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestWidth, requestHeight, params
+            ) ?: continue
+            val matches = probe.width == targetWidth && kotlin.math.abs(probe.height - targetHeight) <= 1
+            probe.recycle()
+            if (matches) return requestWidth to requestHeight
+        }
+        return null
     }
 
     /**
@@ -212,8 +260,20 @@ object GifExporter {
         }
     }
 
-    /** Maps every pixel of [bmp] to the nearest color in the (pre-split) palette by squared RGB distance. */
-    private fun quantizeFrame(bmp: Bitmap, paletteR: IntArray, paletteG: IntArray, paletteB: IntArray, width: Int, height: Int): ByteArray {
+    /**
+     * Memetakan piksel [bmp] ke warna palet terdekat (jarak RGB kuadrat). Hasil tiap kunci warna 5-5-5 di-cache di
+     * [lut] (terisi malas oleh piksel pertama yang memakai kunci itu), sehingga pencarian 256 entri per piksel
+     * (puluhan juta operasi per frame) hanya terjadi sekali per kunci, bukan per piksel (Batch 113).
+     */
+    private fun quantizeFrame(
+        bmp: Bitmap,
+        paletteR: IntArray,
+        paletteG: IntArray,
+        paletteB: IntArray,
+        lut: ShortArray,
+        width: Int,
+        height: Int
+    ): ByteArray {
         val pixels = IntArray(width * height)
         bmp.getPixels(pixels, 0, width, 0, 0, width, height)
         val result = ByteArray(pixels.size)
@@ -223,21 +283,31 @@ object GifExporter {
             val r = (p shr 16) and 0xFF
             val g = (p shr 8) and 0xFF
             val b = p and 0xFF
-            var bestIdx = 0
-            var bestDist = Int.MAX_VALUE
-            for (j in paletteR.indices) {
-                val dr = r - paletteR[j]
-                val dg = g - paletteG[j]
-                val db = b - paletteB[j]
-                val dist = dr * dr + dg * dg + db * db
-                if (dist < bestDist) {
-                    bestDist = dist
-                    bestIdx = j
-                    if (dist == 0) break
-                }
+            val key = ((r shr 3) shl 10) or ((g shr 3) shl 5) or (b shr 3)
+            var index = lut[key].toInt()
+            if (index < 0) {
+                index = nearestPaletteIndex(r, g, b, paletteR, paletteG, paletteB)
+                lut[key] = index.toShort()
             }
-            result[i] = bestIdx.toByte()
+            result[i] = index.toByte()
         }
         return result
+    }
+
+    private fun nearestPaletteIndex(r: Int, g: Int, b: Int, paletteR: IntArray, paletteG: IntArray, paletteB: IntArray): Int {
+        var bestIdx = 0
+        var bestDist = Int.MAX_VALUE
+        for (j in paletteR.indices) {
+            val dr = r - paletteR[j]
+            val dg = g - paletteG[j]
+            val db = b - paletteB[j]
+            val dist = dr * dr + dg * dg + db * db
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = j
+                if (dist == 0) break
+            }
+        }
+        return bestIdx
     }
 }

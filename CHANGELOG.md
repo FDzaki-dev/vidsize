@@ -1,5 +1,22 @@
 # Changelog
 
+## Batch 110: verifikasi HP Batch 109 (tangkapan layar + `jank_*`) — TANPA perubahan kode
+
+User (setelah v109, tanpa teks; `Screenshot_20261129-064211.jpg` + `jank_20261129_064201_*.txt`, INFINIX X6850, Android 16, 1080x2436 @120Hz). Batch ini hanya mencatat bukti; tidak ada berkas kode yang berubah.
+
+**Terbukti dari tangkapan layar (HP, build v109):**
+- Layar Logcat Aplikasi memuat SATU tombol "Kumpulkan log aplikasi"; panel "Dump lanjutan" tidak ada; keterangan di bawah tombol = versi Shizuku diizinkan ("Paket lengkap: semua buffer ... gfxinfo, dan meminfo").
+- Satu ketukan -> satu berkas riwayat 333 kB / 2141 baris (berkas lama satu-bagian: 25-32 kB). Spanduk hasil berbentuk normal "Log aplikasi: 2141 baris disimpan ke riwayat." tanpa catatan "bagian gagal" (kode v109 menambah catatan itu bila ada bagian gagal) -> ketiga bagian paket berhasil.
+
+**Terbaca dari `jank_*.txt` (13 frame lewat tenggat 11,6 md; `Bake: slots=39 bytes=38,8MB dari 48MB evictions=0 directDraws=47`):**
+- tab LOGCAT: 1 frame (v107: 8 frame; 4 di antaranya GPU-murni 11,8-12,6 md). Tidak ada lagi frame GPU-murni di tab ini -> sasaran Batch 108 (jank GPU tab Logcat) tercapai. Frame tersisa = frame MASUK tab: total 100,2 md = anim 18,4 + layout 55,5 + draw 11,5 + gpu 12,1. `layout` 55,5 md BARU terlihat (v107: frame terburuk 46,1 md tanpa layout besar). Penyebab BELUM terbukti: hipotesis = komposisi pertama layar (kode belum terkompilasi/JIT; sama seperti `Skipped 45 frames` cold start yang dicatat di Batch 108), bukan biaya layout berulang. TIDAK diubah.
+- tab HOME: `gpu` > tenggat di 6 dari 10 frame (7,8-17,6 md; frame terburuk total 54,1 md). Di luar permintaan; dicatat, TIDAK diubah.
+- tab BATCH: 2 frame, gpu 5,4-8,4 md (bukan GPU-bound).
+
+**Pembuktian lanjutan (opsional, bila frame masuk Logcat ingin dikejar):** buka tab Logcat Aplikasi 2x berturut-turut lalu kirim `jank_*.txt` baru; bila `layout` tinggi hanya di masuk pertama = biaya komposisi pertama; bila berulang = biaya layout nyata di layar Logcat.
+
+**Validasi:** build APK v109 terpasang di HP (string UI v109 tampil) = kompilasi Gradle hijau. NOT VERIFIED: laporan statis CI (ArchUnit, lint, SpotBugs, detekt) karena `Vidsize_laporan-untuk-claude_run<N>` belum dikirim; perilaku bagian GAGAL pada paket (jalur galat) belum teruji di HP.
+
 ## Batch 109: tab Logcat Aplikasi = SATU tombol paket lengkap (panel "Dump lanjutan" dihapus)
 
 User (setelah v108, dgn tangkapan layar tab Logcat Aplikasi + `logcat_20261129_062856_*.txt`; app 1.136): "saya gak usah kau bikin macam-macam tombol pengumpulan logcat. yang saya inginkan itu cuman 1 tombol yang sudah paket lengkap didalamnya!!"

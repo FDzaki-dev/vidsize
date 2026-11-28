@@ -1,5 +1,24 @@
 # Changelog
 
+## Batch 112: seluruh temuan laporan statis run #52 dituntaskan (detekt 1, lint 1, peringatan kompilator 9)
+
+User (setelah v111; `Vidsize_v111.zip` + `Vidsize_laporan-untuk-claude_run52.zip`): "tuntaskan seluruh temuan yang ada!!"
+
+**Laporan run #52 (commit 3a9252ed, 2026-11-28 23:10 UTC; semua exit Gradle 0):** ArchUnit LULUS (13 aturan, 0 pelanggaran) · SpotBugs LULUS (0) · tes unit LULUS (40, 0 dilewati) · detekt 1 temuan · lintDebug 1 isu (0 error, 1 warning) · peringatan kompilator Kotlin 9 (semua deprecated). Hash commit tak dapat dicocokkan ke ZIP; run #52 = v111 menurut urutan (run #47 = v106).
+
+**Temuan -> penanganan (11 titik, 3 jenis):**
+1. **detekt `TooGenericExceptionCaught` @ `LogcatSource.kt:186`** (`readSection`, `catch (e: Exception)`). Direproduksi lokal (detekt-cli 1.23.8 + `config/detekt/detekt.yml`): tepat 1 temuan, 186:14. Bukan bug: catch generik itu isolasi bagian paket yang disengaja (Batch 109: satu bagian gagal tak menggagalkan paket; galat mentah ditulis di berkas). Perbaikan: `@Suppress("TooGenericExceptionCaught")` pada `readSection` saja + KDoc alasan. Mempersempit tipe TIDAK dipilih: refleksi/proses Shizuku melempar tipe beragam (daftar lengkap tak terbukti), sehingga satu tipe terlewat = app crash dari satu ketukan tombol (regresi). `detekt.yml` TIDAK diubah (aturan tetap aktif di seluruh kode lain); [Error] tetap dilempar.
+2. **lint `ObsoleteLintCustomCheck` (Warning) @ `ui-text-release/jars/lint.jar` (cache Gradle)**: pemeriksaan kustom MILIK pustaka (`UiTextIssueRegistry`, Compose 1.8.x) butuh API lint lebih baru daripada lint AGP 8.4.0; bukan cacat kode proyek dan tak ada lokasi di source. Akar = AGP 8.4.0 (bump AGP sengaja tak dikerjakan, lihat PROJECT_STATE). Perbaikan: `lint { disable.add("ObsoleteLintCustomCheck") }` di `app/build.gradle.kts` + komentar bukti. Dasar: 6 id whitelist `checkOnly` berasal dari registri lain menurut dokumentasi publik (isi jar TIDAK diperiksa; Google Maven tak terjangkau sandbox), jadi daftar pemeriksaan proyek tak berkurang. Konsekuensi diterima: pemberitahuan sejenis tak lagi muncul; tinjau ulang (hapus baris sementara) setiap bump AGP/Compose.
+3. **9 peringatan deprecated:**
+   - `MainActivity.kt:3458` `androidx.compose.ui.platform.LocalLifecycleOwner` -> `androidx.lifecycle.compose.LocalLifecycleOwner` (penunjuk resmi peringatan). Pustaka itu belum ada di dependensi langsung -> `+ androidx.lifecycle:lifecycle-runtime-compose:2.8.7` di `app/build.gradle.kts` (2.8.7 = rilis 2.8.x terakhir; rumpun sama dgn `lifecycle-runtime-ktx:2.8.2`, tetap di Kotlin 1.9). Perilaku identik (pause pemain video saat ON_PAUSE).
+   - `Ornaments.kt:131-134` (`sparkle`) dan `:339-342` (`Path.addStar4`): 8x `quadraticBezierTo(...)` -> `quadraticTo(...)` (nama baru fungsi yang sama: koordinat absolut titik kontrol + titik akhir; argumen tak berubah, geometri sama).
+
+**Berkas kode (4):** `LogcatSource.kt`, `Ornaments.kt`, `MainActivity.kt`, `app/build.gradle.kts` (PROTECTED, edit parsial: +1 dependensi, +1 baris lint + komentar). Dok: CHANGELOG/PROJECT_STATE/FILE_MANIFEST/README.
+
+**Validasi:** detekt-cli 1.23.8 (config proyek, `--build-upon-default-config`): v111 = 1 temuan -> sesudah = 0. kotlinc 1.9.24 tanpa classpath: daftar galat 3 berkas `.kt` IDENTIK sebelum/sesudah (semua artefak classpath, 0 galat sintaks baru); `build.gradle.kts` via `kotlinc -script`: +2 "unresolved reference" (`disable`, `implementation`, artefak tanpa Gradle), 0 galat sintaks baru; kurung `{}`/`()`/`[]` seimbang di 4 berkas; tak ada sisa `quadraticBezierTo`/`ui.platform.LocalLifecycleOwner` di `app/src`; ArchUnit tak tersentuh (perubahan di berkas UI/`ui.theme`; `@Suppress` berretensi SOURCE; tanpa dependensi kelas proyek baru). **NOT VERIFIED:** kompilasi Gradle/Compose (simbol `androidx.lifecycle.compose.LocalLifecycleOwner` di `lifecycle-runtime-compose:2.8.7` dan `Path.quadraticTo` di Compose 1.8.x), efek `disable` pada laporan lint, tes unit, SpotBugs/ArchUnit pasca-ubah, dan perilaku di HP (pause pemain video, ornamen `sparkle`/`addStar4`).
+
+**Bila MERAH:** baca `e:` pertama. Kandidat: `MainActivity.kt:3458` (unresolved `androidx.lifecycle.compose` -> cek `lifecycle-runtime-compose` terselesaikan; cadangan: kembalikan ke `androidx.compose.ui.platform.LocalLifecycleOwner` + hapus dependensi), `Ornaments.kt` (`quadraticTo`), `app/build.gradle.kts` (`disable.add`). Jalur kembali = `Vidsize_v111.zip`.
+
 ## Batch 111: restrukturisasi PROJECT_STATE.md (Live State Only) — TANPA perubahan kode
 
 User (setelah v110; hanya `Vidsize_v110.zip` + instruksi): "lakukan restrukturisasi pada project_state". Batch ini hanya dokumentasi; tidak ada berkas kode, konfigurasi, atau workflow yang berubah.

@@ -132,6 +132,13 @@ android {
                 "ConstantLocale"
             )
         )
+        // Batch 112 — run #52: 1 isu "ObsoleteLintCustomCheck" (Warning) @ ui-text-release/jars/lint.jar di cache Gradle = pemeriksaan
+        // kustom MILIK PUSTAKA (UiTextIssueRegistry, Compose 1.8.x) butuh API lint lebih baru daripada lint AGP 8.4.0, bukan cacat
+        // kode proyek. Id whitelist di atas berasal dari registri lain menurut dokumentasi publik (AutoboxingStateCreation = runtime-lint,
+        // UseOfNonLambdaOffsetOverload = foundation-lint, sisanya lint inti; isi jar TIDAK diperiksa), jadi pemeriksaan proyek tak berkurang. Akar
+        // sebenarnya = AGP 8.4.0 (bump AGP sengaja tidak dikerjakan, lihat PROJECT_STATE.md). WAJIB ditinjau ulang (hapus baris
+        // ini sementara) setiap bump AGP/Compose: pemberitahuan yang sama bisa menandai id whitelist yang berhenti dijalankan.
+        disable.add("ObsoleteLintCustomCheck")
     }
 }
 
@@ -172,6 +179,9 @@ if (providers.gradleProperty("vidsize.spotbugs").isPresent) {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
+    // Batch 112: `LocalLifecycleOwner` (MainActivity.kt, pemain video) pindah dari Compose UI (deprecated) ke pustaka ini,
+    // package androidx.lifecycle.compose. 2.8.7 = rilis 2.8.x terakhir (rumpun lifecycle 2.8 sama dgn ktx di atas; Kotlin 1.9 aman).
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

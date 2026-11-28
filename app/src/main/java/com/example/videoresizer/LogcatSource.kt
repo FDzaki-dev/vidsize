@@ -180,7 +180,12 @@ object LogcatSource {
         return CollectResult(lines = results.sumOf { it.lines.size }, failedSections = results.count { it.error != null })
     }
 
-    /** Menjalankan satu bagian; [Exception] dicatat di hasil (bukan dilempar) supaya bagian lain tetap terkumpul. */
+    /**
+     * Menjalankan satu bagian; [Exception] dicatat di hasil (bukan dilempar) supaya bagian lain tetap terkumpul. Catch generik
+     * DISENGAJA: refleksi + proses Shizuku bisa melempar beragam tipe (IOException, SecurityException, IllegalStateException,
+     * RemoteException, ReflectiveOperationException) dan satu bagian gagal tak boleh menjatuhkan aplikasi. [Error] tetap dilempar.
+     */
+    @Suppress("TooGenericExceptionCaught")
     private fun readSection(section: LogSection, packageName: String): SectionResult = try {
         SectionResult(section, readTail(section, packageName), null)
     } catch (e: Exception) {

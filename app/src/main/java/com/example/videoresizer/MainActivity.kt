@@ -3455,7 +3455,7 @@ private fun VideoEditorPreview(
     // onPause()/onStop() but does NOT recompose this node away, so the
     // player never learns it should stop. This lifecycle observer forces
     // an explicit pause the moment the Activity loses foreground.
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(exoPlayer, lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {

@@ -128,10 +128,10 @@ private fun DrawScope.orb(center: Offset, radius: Float, color: Color, alpha: Fl
 private fun DrawScope.sparkle(center: Offset, r: Float, color: Color) {
     val p = Path().apply {
         moveTo(center.x, center.y - r)
-        quadraticBezierTo(center.x, center.y, center.x + r, center.y)
-        quadraticBezierTo(center.x, center.y, center.x, center.y + r)
-        quadraticBezierTo(center.x, center.y, center.x - r, center.y)
-        quadraticBezierTo(center.x, center.y, center.x, center.y - r)
+        quadraticTo(center.x, center.y, center.x + r, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y + r)
+        quadraticTo(center.x, center.y, center.x - r, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y - r)
         close()
     }
     drawPath(p, color, style = Fill)
@@ -336,10 +336,10 @@ private fun Path.addDiamond(c: Offset, rx: Float, ry: Float) {
 
 private fun Path.addStar4(c: Offset, r: Float) {
     moveTo(c.x, c.y - r)
-    quadraticBezierTo(c.x, c.y, c.x + r, c.y)
-    quadraticBezierTo(c.x, c.y, c.x, c.y + r)
-    quadraticBezierTo(c.x, c.y, c.x - r, c.y)
-    quadraticBezierTo(c.x, c.y, c.x, c.y - r)
+    quadraticTo(c.x, c.y, c.x + r, c.y)
+    quadraticTo(c.x, c.y, c.x, c.y + r)
+    quadraticTo(c.x, c.y, c.x - r, c.y)
+    quadraticTo(c.x, c.y, c.x, c.y - r)
     close()
 }
 

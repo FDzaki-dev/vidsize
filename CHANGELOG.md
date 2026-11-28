@@ -1,5 +1,22 @@
 # Changelog
 
+## Batch 111: restrukturisasi PROJECT_STATE.md (Live State Only) — TANPA perubahan kode
+
+User (setelah v110; hanya `Vidsize_v110.zip` + instruksi): "lakukan restrukturisasi pada project_state". Batch ini hanya dokumentasi; tidak ada berkas kode, konfigurasi, atau workflow yang berubah.
+
+**Akar:** `PROJECT_STATE.md` membengkak jadi 1809 baris / 174 kB: tumpukan `[RESUME POINT]` Batch 57-110 di "Pending Queue", ringkasan per batch (Batch 1-110) yang menggandakan CHANGELOG.md, bagian "Current version" usang, dan butir "Known pending" yang sudah moot. Itu melanggar aturan Live State Only (snapshot keadaan TERKINI, satu `[RESUME POINT]`, tanpa riwayat/duplikat/superseded).
+
+**Perubahan (dokumentasi saja):**
+- `PROJECT_STATE.md` ditulis ulang (73 baris / ~16 kB): `[RESUME POINT — Batch 111]` di atas, lalu Status proyek, Verifikasi terakhir, Keputusan aktif, Risiko & item terbuka, Standing rules (6 aturan permanen dipertahankan; "Filter noise berbasis bukti" dipisah dari aturan CI dan memuat aturan validasi XML `exclude.xml` dari Batch 91; +1 butir pelajaran teknis), Constraint sandbox, Arsip. Nama bagian "Standing rules" dipertahankan karena dirujuk komentar di `build.yml`/`app/build.gradle.kts`.
+- `docs/archive/RESUME_POINTS_batch57-83.md` (baru): resume point Batch 83 -> 57 dipindah VERBATIM (diverifikasi `diff` terhadap berkas asal).
+- `docs/archive/BATCH_HISTORY_batch25-29.md` (baru): entri Batch 25-29 dipindah VERBATIM; satu-satunya riwayat yang tidak punya entri di CHANGELOG.md.
+- Dihapus tanpa arsip karena sudah ada di CHANGELOG.md/riwayat Git: ringkasan batch 40-110 ("Current version"), "Batch history" Batch 1-75 selain 25-29, catatan historis pra-Batch-22, butir "UI asimetris" (Batch 13b) dan "Batch 13/13b belum CI-verified" (usang). Resume point Batch 110 dibawa ke RESUME POINT baru.
+- `FILE_MANIFEST.txt`: rujukan "Pending Queue" diperbaiki, 3 berkas `docs/archive/` dicatat. `README.md`: 1 rujukan ke PROJECT_STATE.md untuk riwayat GIF diarahkan ke CHANGELOG.md.
+
+**Koreksi fakta (PROJECT_STATE lama -> dicocokkan ke source v110):** compileSdk 34 -> 35, BOM Compose 2024.06 -> 2025.06.01, JVM 8 -> 11 (Batch 104); `AppUpdater.REPO` "Video-resizer" -> `vidsize` (OWNER `FDzaki-dev`); ArchUnit 12 -> 13 aturan (run #47); tema 5/6 -> 7 gaya + SYSTEM; layar + LOGCAT; MICRO_POLISH_GUIDE prioritas 1-8 sudah dieksekusi (Batch 36-39, 44-47; FILE_MANIFEST lama menulis "belum dieksekusi"); backlog "Switch" dicoret (diganti `DepthSwitch` Batch 85; tersisa satu `material3.Slider` di `MainActivity.kt`).
+
+**Validasi:** `unzip -t` ZIP asal OK; `diff` arsip vs asal identik; semua klaim angka/versi/nama di PROJECT_STATE baru dicocokkan dengan `app/build.gradle.kts`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `build.yml`, `MainActivity.kt`, `AppUpdater.kt`, `CrashLogger.kt`, `LogcatSource.kt`, dan 4 berkas tes. NOT VERIFIED: tidak ada kompilasi/CI yang relevan (nol berkas kode berubah); laporan statis CI sejak run #47 (v106) tetap NOT VERIFIED.
+
 ## Batch 110: verifikasi HP Batch 109 (tangkapan layar + `jank_*`) — TANPA perubahan kode
 
 User (setelah v109, tanpa teks; `Screenshot_20261129-064211.jpg` + `jank_20261129_064201_*.txt`, INFINIX X6850, Android 16, 1080x2436 @120Hz). Batch ini hanya mencatat bukti; tidak ada berkas kode yang berubah.

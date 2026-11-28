@@ -70,8 +70,8 @@ scratch by a dependency-free GIF89a/LZW encoder (`GifEncoder.kt`/
 
 Batch 55 briefly added a second mode, "Kompres GIF" (pick an existing GIF
 file and shrink it via `GifCompressor.kt`) — removed entirely in Batch 57
-after repeated regressions across Batch 55b/55c/56 (see PROJECT_STATE.md/
-CHANGELOG.md for the full history). The screen is back to its original
+after repeated regressions across Batch 55b/55c/56 (see CHANGELOG.md for
+the full history). The screen is back to its original
 single-purpose "Video ke GIF" flow.
 
 This mode saves its result to **Studio** and offers Share / Buka di

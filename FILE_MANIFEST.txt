@@ -1,5 +1,5 @@
 FILE_MANIFEST.txt — Video Resizer
-Generated: Batch 6, last updated Batch 109. Regenerate/update this file
+Generated: Batch 6, last updated Batch 111. Regenerate/update this file
 whenever files are added, removed, or renamed — it should always match
 `find . -type f` for real.
 Legend: [PROTECTED] = edit-parsial-only per user preferences; deleting or
@@ -20,8 +20,8 @@ ROOT
   config/spotbugs/exclude.xml              Batch 107: +NP x LogcatScreen.kt, +BC_BAD_CAST x LogcatScreen.kt & LogcatSource.kt (bukti run #47); Batch 84: +NP_PARAMETER x Depth.kt & Ornaments.kt (10 titik run #24 = argumen $composer); Batch 68: +UUF_UNUSED_PUBLIC_OR_PROTECTED_FIELD x field `$stable` (24/24 titik run #9, sempit per nama field); Batch 67: +NP_PARAMETER x AppUpdater.kt (2 titik :0 = lambda suspend sintetis, bukti di komentar); Batch 66: +31 temuan disaring dgn bukti (MS_EXPOSE_REP x10 ENTRIES, BC_BAD_CAST x9 baris di luar berkas, NP_NULL x4 lateinit, SA_LOCAL x1, OBL x1, REC_CATCH_EXCEPTION x6 duplikat detekt); Batch 65: +NP_PARAMETER_* untuk MainActivity/VideoPickerScreen/Theme (argumen $composer Compose); Batch 63: +Source LazyDsl.kt (kode inline Compose, bukan proyek); (new, Batch 59) filter noise minimal (kelas generate + NM_METHOD_NAMING_CONVENTION)
   README.md                                context: architecture notes, known quirks, operational status
   CHANGELOG.md                             context: full batch-by-batch history
-  PROJECT_STATE.md                         context: current state snapshot (this batch's companion file)
-  MICRO_POLISH_GUIDE.md                    context: standing playbook micro-polish permanen (Batch 35, sumber upload user), belum dieksekusi — lihat PROJECT_STATE.md Pending Queue
+  PROJECT_STATE.md                         context: snapshot keadaan TERKINI (Live State Only, satu RESUME POINT; Batch 111: direstrukturisasi, riwayat dipindah ke docs/archive/)
+  MICRO_POLISH_GUIDE.md                    context: standing playbook micro-polish permanen (Batch 35, sumber upload user); prioritas 1-8 sudah dieksekusi (Batch 36-39, 44-47) — aturan permanen di PROJECT_STATE.md "Standing rules"
   FILE_MANIFEST.txt                        this file
 
 app/
@@ -68,6 +68,11 @@ app/src/main/res/
   drawable/ic_launcher_background.xml, ic_launcher_foreground.xml   Batch 81: gradien navy + tanda bingkai-bidik/putar (foreground juga jadi monokrom); `drawable/ic_launcher.xml` lama dihapus
   mipmap-anydpi-v26/ic_launcher.xml              Batch 81: adaptive icon (+monochrome), satu-satunya definisi ikon app
   xml/backup_rules.xml, data_extraction_rules.xml, file_paths.xml   backup/FileProvider config (file_paths.xml's cache-path already covers GifExporter's cache output, no change needed Batch 9)
+
+docs/archive/                              riwayat saja (BUKAN keadaan terkini)
+  RESUME_POINTS_batch84-106.md             resume point Batch 84-106, dipindah verbatim dari PROJECT_STATE.md (Batch 106)
+  RESUME_POINTS_batch57-83.md              (new, Batch 111) resume point Batch 83-57, dipindah verbatim dari PROJECT_STATE.md
+  BATCH_HISTORY_batch25-29.md              (new, Batch 111) entri "Batch history" Batch 25-29 (satu-satunya yang tak ada di CHANGELOG.md), dipindah verbatim
 
 NOT PRESENT (do not assume these exist)
   No gradlew / gradlew.bat / gradle-wrapper.jar — CI installs Gradle 8.7

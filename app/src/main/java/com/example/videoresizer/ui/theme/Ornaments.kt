@@ -75,7 +75,7 @@ private fun obtainBackdropBake(b: ThemeBackdrop, w: Int, h: Int, density: Densit
         return cur
     }
     val key = BackdropKey(b.style, b.bg, b.accent, b.accent2, w, h)
-    val slot = DepthBakery.request(key, w.toLong() * h * 4L) { bakeBitmap(w, h, 0, density) { drawThemeBackdrop(b) } }
+    val slot = DepthBakery.request(key, w.toLong() * h * 4L) { bakeBitmap(w, h, 0, density, opaque = true) { drawThemeBackdrop(b) } }
     return BackdropBake(b.style, b.bg, b.accent, b.accent2, w, h, slot).also { activeBackdropBake = it }
 }
 

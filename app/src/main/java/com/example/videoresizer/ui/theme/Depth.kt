@@ -63,6 +63,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -75,10 +76,12 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -91,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -157,15 +161,69 @@ fun depthRowPadding(): PaddingValues = PaddingValues(start = 6.dp, end = 16.dp, 
 fun DepthChipFlow(
     modifier: Modifier = Modifier,
     spacing: Dp = 10.dp,
+    cached: Boolean = false,
     content: @Composable () -> Unit
 ) {
     // Parameter `content` sengaja TANPA receiver FlowRowScope: tipe itu ExperimentalLayoutApi dan membuat setiap pemanggil gagal
     // kompilasi ("The API of this layout is experimental") kecuali ikut OptIn.
-    FlowRow(
-        modifier = modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(spacing),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) { content() }
+    // Batch 106: `cached` = seluruh kelompok chip dirender SEKALI ke satu tekstur GPU ([GpuCachedLayer]); tiap frame gulir hanya
+    // 1 quad per kelompok, bukan puluhan quad chip yang margin bayangannya saling menumpuk (overdraw 3-4x) + teks + klip. Default
+    // false -> layar lain (Resizer/GIF/Kompres) tak berubah.
+    if (cached) {
+        GpuCachedLayer(margin = CHIP_LAYER_MARGIN, modifier = modifier) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) { content() }
+        }
+    } else {
+        FlowRow(
+            modifier = modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) { content() }
+    }
+}
+
+/** Batch 106: ruang di sekeliling kelompok chip di dalam tekstur cache; >= jangkauan bayangan chip (SMALL ~20dp) + padding FlowRow. */
+private val CHIP_LAYER_MARGIN = 24.dp
+
+/** Batch 106: ruang di sekeliling kartu timbul LARGE di dalam tekstur cache; >= margin bake kartu (8dp + 1,8 x 18dp ~ 41dp). */
+fun depthCardLayerMargin(): Dp = 44.dp
+
+/**
+ * Batch 106 (user: GPU berat di tab Ekspor Batch + Riwayat): merender [content] SEKALI ke tekstur hardware (`CompositingStrategy.Offscreen`)
+ * lalu tiap frame gulir/transisi cukup menggambar 1 quad tekstur itu. Tanpa ini HWUI memutar ulang SEMUA operasi gambar anak tiap
+ * frame (quad bake tiap chip/kartu dgn margin bayangan yang saling tumpang-tindih, glyph teks, ikon, banyak klip rrect AA) -> GPU
+ * Mali kelas menengah tersengal (log jank: gpu 10-32 md/frame). Tekstur dirender ulang HANYA saat isinya berubah (tekan, pilih, progres).
+ *
+ * Bayangan elemen digambar DI LUAR batas elemen, padahal tekstur layer terpotong di batas node-nya -> node layer dibuat lebih besar
+ * [margin] di tiap sisi (padding di DALAM layer), lalu ukuran yang dilaporkan ke induk dikurangi kembali dan node digeser -margin:
+ * tata letak induk TIDAK berubah dan bayangan tetap utuh. Area margin tak memuat elemen yang bisa disentuh, jadi hit-test tak terpengaruh.
+ */
+@Composable
+fun GpuCachedLayer(
+    margin: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .padding(margin)
+            ) { content() }
+        }
+    ) { measurables, constraints ->
+        val m = margin.roundToPx()
+        val placeable = measurables.first().measure(constraints.offset(horizontal = 2 * m, vertical = 2 * m))
+        layout((placeable.width - 2 * m).coerceAtLeast(0), (placeable.height - 2 * m).coerceAtLeast(0)) {
+            placeable.place(-m, -m)
+        }
+    }
 }
 
 // Batch 85: ukuran DepthSize ~+35% dan alfa bayangan/sorot dinaikkan (user: "not enough"); jumlah lapisan gambar TIDAK ditambah (kinerja 90/120Hz).
@@ -580,6 +638,9 @@ private class RaisedKit(
 // elemen raksasa, gambar langsung (kit) tetap dipakai -> tampilan identik, hanya jalurnya yang lebih murah.
 
 private const val BAKE_MAX_BYTES = 6_000_000L
+
+/** Batch 106: jumlah utas latar bake kedalaman (CPU bitmap). */
+private const val BAKE_THREADS = 3
 private const val BAKE_BUDGET_BYTES = 48L * 1024L * 1024L
 
 /** Batch 96: batas ukuran bitmap agar bake tertekan disiapkan di muka (ubin/tombol ikon/kenop; bukan kartu raksasa). */
@@ -610,7 +671,10 @@ internal object DepthBakery {
     // Batch 105: penghitung diagnostik (hanya utas utama) untuk log jank_*.txt: berapa slot tergusur dan berapa kali elemen jatuh ke gambar langsung.
     private var evictions = 0
     private var directDraws = 0L
-    private val worker = Executors.newSingleThreadExecutor { runnable ->
+    // Batch 106: 1 -> BAKE_THREADS utas. Layar Ekspor Batch meminta ~45 bake chip sekaligus; satu utas membuat antrean ~1 dtk dan
+    // selama itu tiap chip yang belum siap digambar LANGSUNG (8 lapis blur, berat di GPU). Tiap bake mandiri (Paint segar, bitmap
+    // sendiri); peta slot hanya disentuh utas utama, jadi paralel aman.
+    private val worker = Executors.newFixedThreadPool(BAKE_THREADS) { runnable ->
         Thread(runnable, "depth-bake").apply {
             priority = Thread.NORM_PRIORITY - 1
             isDaemon = true
@@ -650,8 +714,17 @@ internal object DepthBakery {
 }
 
 /** Menggambar `block` (koordinat lokal 0..w, 0..h) ke bitmap berukuran (w + 2*margin) x (h + 2*margin). */
-internal fun bakeBitmap(width: Int, height: Int, margin: Int, density: Density, block: DrawScope.() -> Unit): ImageBitmap {
-    val image = ImageBitmap(width + 2 * margin, height + 2 * margin)
+internal fun bakeBitmap(
+    width: Int,
+    height: Int,
+    margin: Int,
+    density: Density,
+    opaque: Boolean = false,
+    block: DrawScope.() -> Unit
+): ImageBitmap {
+    // Batch 106: `opaque` = bitmap TANPA kanal alfa -> Skia menggambar quad-nya tanpa blending (tak membaca ulang framebuffer).
+    // Hanya latar layar-penuh (seluruh pikselnya opak) yang memakainya.
+    val image = ImageBitmap(width + 2 * margin, height + 2 * margin, hasAlpha = !opaque)
     CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) {
         // `inset` menggeser asal DAN mengecilkan `size` ke ukuran elemen: kode gambar yang memakai size default (badan, kilau, ornamen,
         // sumur) tetap menggambar tepat seukuran elemen, bukan seukuran bitmap + margin (bug v88: "bingkai" persegi di tiap ubin).

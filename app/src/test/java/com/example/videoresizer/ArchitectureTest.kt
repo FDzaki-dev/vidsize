@@ -190,12 +190,12 @@ class ArchitectureTest {
         const val MAIN_FILE = "MainActivity.kt"
 
         /** Berkas layar UI (Compose); `ui.theme` ditangani lewat package. */
-        val UI_FILES = setOf(MAIN_FILE, "VideoPickerScreen.kt", "Haptics.kt")
+        val UI_FILES = setOf(MAIN_FILE, "VideoPickerScreen.kt", "Haptics.kt", "LogcatScreen.kt")
 
         /** Semua berkas non-UI: mesin ekspor, penyimpanan, updater, servis, crash logger. */
         val ENGINE_FILES = setOf(
             "AppUpdater.kt", "CrashLogger.kt", "ExportForegroundService.kt", "FilmstripExtractor.kt",
-            "GifEncoder.kt", "GifExporter.kt", "PublicMovieExporter.kt", "SocialPreset.kt",
+            "GifEncoder.kt", "GifExporter.kt", "LogcatSource.kt", "PublicMovieExporter.kt", "SocialPreset.kt",
             "VideoHistoryStore.kt", "VideoResizer.kt", "VideoResizerApp.kt",
         )
 
@@ -213,7 +213,7 @@ class ArchitectureTest {
         /** Berkas yang SAAT INI tidak bergantung ke berkas proyek lain mana pun, kecuali logger daun (Batch 59/70, dari kode sumber). */
         val STANDALONE_FILES = listOf(
             "VideoResizer.kt", "VideoPickerScreen.kt", "AppUpdater.kt", "CrashLogger.kt",
-            "ExportForegroundService.kt", "FilmstripExtractor.kt", "GifEncoder.kt", "PublicMovieExporter.kt",
+            "ExportForegroundService.kt", "FilmstripExtractor.kt", "GifEncoder.kt", "LogcatSource.kt", "PublicMovieExporter.kt",
         )
     }
 }

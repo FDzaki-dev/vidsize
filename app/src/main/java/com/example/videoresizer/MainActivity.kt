@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Crop
@@ -139,6 +140,8 @@ import com.example.videoresizer.ui.theme.depthPressOverlay
 import com.example.videoresizer.ui.theme.depthRaised
 import com.example.videoresizer.ui.theme.rememberDepthPress
 import com.example.videoresizer.ui.theme.DepthChipFlow
+import com.example.videoresizer.ui.theme.GpuCachedLayer
+import com.example.videoresizer.ui.theme.depthCardLayerMargin
 import com.example.videoresizer.ui.theme.drawHeroArt
 import com.example.videoresizer.ui.theme.rememberThemeBackdrop
 import com.example.videoresizer.ui.theme.themeBackdrop
@@ -152,7 +155,7 @@ import java.util.Locale
 import java.util.UUID
 
 private enum class ThemePreference { SYSTEM, LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE }
-private enum class Screen { HOME, MAIN, STUDIO, BATCH, GIF, COMPRESSOR }
+private enum class Screen { HOME, MAIN, STUDIO, BATCH, GIF, COMPRESSOR, LOGCAT }
 
 private const val FRAME_STEP_CAP_NS = 24_000_000L
 
@@ -220,7 +223,8 @@ private fun PushScreen(visible: Boolean, shown: MutableFloatState, content: @Com
     }
 }
 
-private fun Screen.isTool(): Boolean = this == Screen.STUDIO || this == Screen.BATCH || this == Screen.GIF || this == Screen.COMPRESSOR
+private fun Screen.isTool(): Boolean =
+    this == Screen.STUDIO || this == Screen.BATCH || this == Screen.GIF || this == Screen.COMPRESSOR || this == Screen.LOGCAT
 
 /**
  * Batch 81: status update TINGKAT-APLIKASI. Hidup di [VideoResizerApp] (akar), bukan di salah satu layar alat, supaya
@@ -326,7 +330,7 @@ class MainActivity : ComponentActivity() {
                         VideoResizerApp(themePref = themePref, onThemePrefChange = {
                             themePref = it
                             themePrefsStore.edit().putString("theme_preference", it.name).apply()
-                        })
+                        }, onScreenChange = { currentTab = it })
                     }
                 }
             }
@@ -359,6 +363,9 @@ class MainActivity : ComponentActivity() {
     private val frameListener = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ -> onFrameMetrics(metrics) }
 
     private var resumedAtMs = 0L
+
+    /** Batch 106: layar yang sedang tampil (diisi [VideoResizerApp]); dipakai atribusi `tab=` di log jank. Hanya utas utama. */
+    private var currentTab = "HOME"
     private val jankLog = StringBuilder()
     private var jankLogLines = 0
 
@@ -396,6 +403,7 @@ class MainActivity : ComponentActivity() {
     private fun appendJankLine(m: android.view.FrameMetrics, nowMs: Long) {
         jankLogLines++
         jankLog.append("up=").append(nowMs)
+            .append(" tab=").append(currentTab)
             .append(" hz=").append(display?.refreshRate)
             .append(" cap=").append(refreshCapHz)
             .append(" total=").append(m.getMetric(android.view.FrameMetrics.TOTAL_DURATION))
@@ -573,9 +581,12 @@ private const val JANK_LOG_MAX_LINES = 400
 @Composable
 private fun VideoResizerApp(
     themePref: ThemePreference,
-    onThemePrefChange: (ThemePreference) -> Unit
+    onThemePrefChange: (ThemePreference) -> Unit,
+    onScreenChange: (String) -> Unit = {}
 ) {
     var screen by remember { mutableStateOf(Screen.HOME) }
+    // Batch 106: nama layar aktif dilaporkan ke Activity supaya tiap baris log jank memuat `tab=` (log lama tak bisa diatribusikan ke layar).
+    LaunchedEffect(screen) { onScreenChange(screen.name) }
     var prefill by remember { mutableStateOf<PrefillSettings?>(null) }
     var gifPrefill by remember { mutableStateOf<GifPrefill?>(null) }
     var studioMessage by remember { mutableStateOf<String?>(null) }
@@ -682,8 +693,12 @@ private fun VideoResizerApp(
     val gifShown = remember { mutableFloatStateOf(0f) }
     val compressorShown = remember { mutableFloatStateOf(0f) }
     val studioShown = remember { mutableFloatStateOf(0f) }
+    val logcatShown = remember { mutableFloatStateOf(0f) }
     val toolProgress = {
-        maxOf(maxOf(batchShown.floatValue, gifShown.floatValue), maxOf(compressorShown.floatValue, studioShown.floatValue))
+        maxOf(
+            maxOf(maxOf(batchShown.floatValue, gifShown.floatValue), maxOf(compressorShown.floatValue, studioShown.floatValue)),
+            logcatShown.floatValue
+        )
     }
     Box(modifier = Modifier.fillMaxSize()) {
         // Batch 103 (user: "tidak bisa long screenshot"): layar yang tak digambar (di bawah overlay) tetap terkomposisi, jadi kolom
@@ -748,9 +763,14 @@ private fun VideoResizerApp(
                     onOpenCompressor = { screen = Screen.COMPRESSOR },
                     onOpenGif = { screen = Screen.GIF },
                     onOpenBatch = { screen = Screen.BATCH },
-                    onOpenStudio = { screen = Screen.STUDIO }
+                    onOpenStudio = { screen = Screen.STUDIO },
+                    onOpenLogcat = { screen = Screen.LOGCAT }
                 )
             }
+        }
+        // Batch 106: tab Logcat aplikasi sendiri (+ izin dump via Shizuku). Berkas LogcatScreen.kt.
+        PushScreen(visible = screen == Screen.LOGCAT, shown = logcatShown) {
+            LogcatScreen(onBack = { screen = Screen.HOME })
         }
         PushScreen(visible = screen == Screen.BATCH, shown = batchShown) {
             BatchScreen(
@@ -905,7 +925,8 @@ private fun HomeScreen(
     onOpenCompressor: () -> Unit,
     onOpenGif: () -> Unit,
     onOpenBatch: () -> Unit,
-    onOpenStudio: () -> Unit
+    onOpenStudio: () -> Unit,
+    onOpenLogcat: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     var showThemeMenu by remember { mutableStateOf(false) }
@@ -995,7 +1016,7 @@ private fun HomeScreen(
                 )
             }
             // Batch 93: Video ke GIF + Ekspor Batch jarang dipakai -> bukan kartu besar lagi, melainkan "permata tersembunyi" berlipat.
-            HomeHiddenGems(onOpenGif = onOpenGif, onOpenBatch = onOpenBatch)
+            HomeHiddenGems(onOpenGif = onOpenGif, onOpenBatch = onOpenBatch, onOpenLogcat = onOpenLogcat)
         }
     }
 }
@@ -1007,7 +1028,7 @@ private fun HomeScreen(
  * [DepthCard]/bayangan) agar murah digambar dan terbaca sebagai sekunder. Rute `Screen.GIF`/`Screen.BATCH` tak berubah.
  */
 @Composable
-private fun HomeHiddenGems(onOpenGif: () -> Unit, onOpenBatch: () -> Unit) {
+private fun HomeHiddenGems(onOpenGif: () -> Unit, onOpenBatch: () -> Unit, onOpenLogcat: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = tween(220), label = "gemChevron")
@@ -1079,6 +1100,13 @@ private fun HomeHiddenGems(onOpenGif: () -> Unit, onOpenBatch: () -> Unit) {
                     desc = "Proses banyak video sekaligus",
                     accent = Color(0xFF3DD6C0),
                     onClick = onOpenBatch
+                )
+                HomeGemRow(
+                    icon = Icons.Filled.BugReport,
+                    label = "Logcat Aplikasi",
+                    desc = "Log app sendiri + dump via Shizuku",
+                    accent = Color(0xFF8AB4F8),
+                    onClick = onOpenLogcat
                 )
             }
         }
@@ -3118,7 +3146,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    DepthChipFlow(spacing = 10.dp) {
+                    DepthChipFlow(spacing = 10.dp, cached = true) {
                         SocialPreset.ENTRIES.forEach { preset ->
                             DepthChip(
                                 selected = selectedSocialPreset == preset,
@@ -3150,6 +3178,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                     options = AspectRatioOption.ENTRIES,
                     labelOf = { it.label },
                     selected = aspectRatio,
+                    cachedChips = true,
                     onSelect = {
                         aspectRatio = it
                         selectedSocialPreset = null
@@ -3161,7 +3190,7 @@ private fun BatchScreen(onBack: () -> Unit) {
             if (stage >= 2) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Resolusi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                    DepthChipFlow(spacing = 10.dp) {
+                    DepthChipFlow(spacing = 10.dp, cached = true) {
                         ResolutionOption.ENTRIES.forEach { option ->
                             val isSelected = option == resolution
                             val label = if (option == ResolutionOption.CUSTOM && customWidth != null && customHeight != null) {
@@ -3184,6 +3213,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                     options = ResizeMode.ENTRIES,
                     labelOf = { it.label },
                     selected = resizeMode,
+                    cachedChips = true,
                     onSelect = { resizeMode = it }
                 )
                 Text(
@@ -3205,7 +3235,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    DepthChipFlow(spacing = 10.dp) {
+                    DepthChipFlow(spacing = 10.dp, cached = true) {
                         QualityOption.ENTRIES.forEach { option ->
                             val isSelected = option == quality && targetSizeMb == null
                             val label = if (option == QualityOption.CUSTOM && customBitrateKbps != null) {
@@ -3248,6 +3278,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                     options = RotationOption.ENTRIES,
                     labelOf = { it.label },
                     selected = rotation,
+                    cachedChips = true,
                     onSelect = { rotation = it }
                 )
             }
@@ -3258,6 +3289,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                     options = FlipOption.ENTRIES,
                     labelOf = { it.label },
                     selected = flip,
+                    cachedChips = true,
                     onSelect = { flip = it }
                 )
 
@@ -3266,6 +3298,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                     options = FrameRateOption.ENTRIES,
                     labelOf = { it.label },
                     selected = frameRate,
+                    cachedChips = true,
                     onSelect = { frameRate = it }
                 )
 
@@ -3292,7 +3325,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                         }
                     }
                     if (watermarkUri != null) {
-                        DepthChipFlow(spacing = 8.dp) {
+                        DepthChipFlow(spacing = 8.dp, cached = true) {
                             WatermarkPosition.ENTRIES.forEach { pos ->
                                 DepthChip(
                                     selected = pos == watermarkPosition,
@@ -3314,7 +3347,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (captionText.isNotBlank()) {
-                        DepthChipFlow(spacing = 8.dp) {
+                        DepthChipFlow(spacing = 8.dp, cached = true) {
                             WatermarkPosition.ENTRIES.forEach { pos ->
                                 DepthChip(
                                     selected = pos == captionPosition,
@@ -4553,12 +4586,13 @@ private fun <T> OptionSection(
     options: List<T>,
     labelOf: (T) -> String,
     selected: T,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    cachedChips: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-        DepthChipFlow(spacing = 10.dp) {
+        DepthChipFlow(spacing = 10.dp, cached = cachedChips) {
             options.forEach { option ->
                 val isSelected = option == selected
                 DepthChip(
@@ -4912,132 +4946,136 @@ private fun StudioEntryCard(
     val labels = remember(entry) { historyEntryLabels(entry) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    DepthCard(
-        // Batch 83: entri terpilih = CEKUNG (tertekan), tak terpilih = TIMBUL.
-        inset = isSelected,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = { if (selectionMode) onToggleSelect() else onShowDetail() },
-                // Batch 74 (Prioritas 7): aksi tekan-lama (masuk mode pilih) kini terdengar di TalkBack.
-                onLongClickLabel = "Pilih beberapa",
-                onLongClick = onLongPress
-            )
-    ) {
-        Column(modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selectionMode) {
-                    Icon(
-                        if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                        contentDescription = if (isSelected) "Terpilih" else "Belum dipilih",
-                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val bmp = thumb
-                    if (bmp != null) {
-                        Image(
-                            bitmap = remember(bmp) { bmp.asImageBitmap() },
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
+    // Batch 106 (user: Riwayat berat di GPU): kartu (quad bake + thumbnail + teks + 4 aksi ber-klip) dirender SEKALI ke tekstur;
+    // tiap frame gulir hanya 1 quad per kartu. Margin = jangkauan bayangan kartu agar tak terpotong batas layer.
+    GpuCachedLayer(margin = depthCardLayerMargin(), modifier = Modifier.fillMaxWidth()) {
+        DepthCard(
+            // Batch 83: entri terpilih = CEKUNG (tertekan), tak terpilih = TIMBUL.
+            inset = isSelected,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { if (selectionMode) onToggleSelect() else onShowDetail() },
+                    // Batch 74 (Prioritas 7): aksi tekan-lama (masuk mode pilih) kini terdengar di TalkBack.
+                    onLongClickLabel = "Pilih beberapa",
+                    onLongClick = onLongPress
+                )
+        ) {
+            Column(modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selectionMode) {
                         Icon(
-                            if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") Icons.Filled.Gif else Icons.Filled.Movie,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                            contentDescription = if (isSelected) "Terpilih" else "Belum dipilih",
+                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val bmp = thumb
+                        if (bmp != null) {
+                            Image(
+                                bitmap = remember(bmp) { bmp.asImageBitmap() },
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") Icons.Filled.Gif else Icons.Filled.Movie,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            labels.title,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            labels.subtitle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            labels.detail,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        labels.title,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        labels.subtitle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        labels.detail,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Batch 103: baris aksi selebar kartu, 4 slot sama lebar (Buka, Bagikan, Edit ulang, Lainnya). Dulu terpotong + opsi minim.
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                HistoryAction(
-                    icon = Icons.Filled.PlayArrow,
-                    label = "Buka",
-                    enabled = !selectionMode && onOpenInGallery != null,
-                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenInGallery?.invoke() },
-                    modifier = Modifier.weight(1f)
-                )
-                HistoryAction(
-                    icon = Icons.Filled.Share,
-                    label = "Bagikan",
-                    enabled = !selectionMode,
-                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onShare() },
-                    modifier = Modifier.weight(1f)
-                )
-                HistoryAction(
-                    icon = Icons.Filled.Edit,
-                    label = "Edit ulang",
-                    enabled = !selectionMode,
-                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onEditAgain() },
-                    modifier = Modifier.weight(1f)
-                )
-                Box(modifier = Modifier.weight(1f)) {
+                // Batch 103: baris aksi selebar kartu, 4 slot sama lebar (Buka, Bagikan, Edit ulang, Lainnya). Dulu terpotong + opsi minim.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     HistoryAction(
-                        icon = Icons.Filled.MoreVert,
-                        label = "Lainnya",
-                        enabled = !selectionMode,
-                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); menuOpen = true },
-                        modifier = Modifier.fillMaxWidth()
+                        icon = Icons.Filled.PlayArrow,
+                        label = "Buka",
+                        enabled = !selectionMode && onOpenInGallery != null,
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenInGallery?.invoke() },
+                        modifier = Modifier.weight(1f)
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Detail") },
-                            leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                            onClick = { menuOpen = false; onShowDetail() }
+                    HistoryAction(
+                        icon = Icons.Filled.Share,
+                        label = "Bagikan",
+                        enabled = !selectionMode,
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onShare() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    HistoryAction(
+                        icon = Icons.Filled.Edit,
+                        label = "Edit ulang",
+                        enabled = !selectionMode,
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onEditAgain() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        HistoryAction(
+                            icon = Icons.Filled.MoreVert,
+                            label = "Lainnya",
+                            enabled = !selectionMode,
+                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); menuOpen = true },
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        DropdownMenuItem(
-                            text = { Text("Salin nama berkas") },
-                            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                            onClick = { menuOpen = false; onCopyName() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; onDelete() }
-                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Detail") },
+                                leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                                onClick = { menuOpen = false; onShowDetail() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Salin nama berkas") },
+                                leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                                onClick = { menuOpen = false; onCopyName() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; onDelete() }
+                            )
+                        }
                     }
                 }
             }

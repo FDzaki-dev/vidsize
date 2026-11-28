@@ -215,6 +215,11 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okio:okio:3.6.0")
 
+    // Batch 106 (tab Logcat Aplikasi): Shizuku API 13.1.5 (rilis stabil terakhir, Maven Central) — izin + shell uid 2000 untuk dump
+    // logcat semua buffer / dumpsys gfxinfo+meminfo. `provider` = ShizukuProvider (manifest). Hanya dimuat saat tab Logcat dipakai.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Batch 59 — ArchUnit (aturan arsitektur) utk app/src/test/.../ArchitectureTest.kt, dijalankan HANYA oleh

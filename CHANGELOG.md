@@ -1,5 +1,36 @@
 # Changelog
 
+## Batch 106: jank GPU Ekspor Batch + Riwayat (cache tekstur, latar opak, bake paralel) + tab Logcat Aplikasi dengan dump via Shizuku
+
+User (setelah v105, dengan `jank_20261128_162915_*.txt` + `Vidsize_v105.zip`): "paling berat di tab ekspor batch dan riwayat, penyebab masalah nya terletak pada GPU. sekalian bikin tab baru khusus logcat app sendiri, beserta perizinan dump via Shizuku!!"
+
+**Data log (96 frame lewat tenggat, Android 16, 1080x2436, 60/120Hz):** `gpu` 10-32 md/frame di hampir semua baris (120Hz: 19-32 md, 60Hz: 10-24 md), `cmd` 3-16 md, `anim` 2-8 md; `draw`/`layout`/`sync`/`swap` < 1,5 md. Jadi fase yang melewati tenggat = GPU + penerbitan perintah di RenderThread, BUKAN rekomposisi/layout. Log TANPA baris `Bake:` => dibuat build v104 (header `Bake:` baru ada di v105) dan TANPA nama layar => tak terbukti per-tab; atribusi tab dari klaim user + pembacaan kode, bukan profiling.
+
+**Akar yang terbaca di kode (Batch/Riwayat), bukan profiling:**
+1. Layar Ekspor Batch = ~45 `DepthChip` (+ 8 kelompok `DepthChipFlow`) dalam satu `verticalScroll`; tiap chip = 1 quad bake dgn margin bayangan ~22dp yang saling TUMPANG-TINDIH dgn chip tetangga (jarak 10-12dp) -> area kelompok chip dibelanjakan ~3-4x alfa-blend tiap frame, plus teks + klip rrect AA per chip. Tiap kartu Riwayat = 1 quad bake (~1220x630 px, ~2x luas kartu karena margin) + thumbnail ber-klip + 3 teks + 4 aksi ber-klip (+ ripple). HWUI memutar ulang SEMUA operasi itu tiap frame gulir.
+2. `DepthBakery` memakai 1 utas latar: ~45 bake chip membuat antrean ~1 dtk; selama itu tiap chip yang belum siap digambar LANGSUNG (8 lapis `BlurMaskFilter`) = beban GPU + `cmd` terberat tepat saat tab dibuka/di-gulir.
+3. Latar layar-penuh (quad 1080x2436, selalu ada di tiap layar) dibake sebagai bitmap ber-alfa -> di-blend padahal seluruh pikselnya opak.
+
+**Perubahan (`ui/theme/Depth.kt`, `ui/theme/Ornaments.kt`, `MainActivity.kt`):**
+1. `GpuCachedLayer(margin, modifier, content)` BARU: `graphicsLayer { compositingStrategy = Offscreen }` -> isi dirender SEKALI ke tekstur hardware dan tiap frame gulir hanya 1 quad; dirender ulang hanya saat isi berubah (tekan/pilih/progres). Node layer dibuat lebih besar `margin` di tiap sisi (padding DI DALAM layer) lalu ukuran yang dilaporkan ke induk dikurangi lagi + `place(-m, -m)` -> tata letak induk TAK berubah dan bayangan di luar batas elemen tidak terpotong tepi layer. `DepthChipFlow(cached: Boolean = false)` (margin 24dp) dipakai `BatchScreen` (5 `DepthChipFlow` langsung + 5 `OptionSection(cachedChips = true)`); `StudioEntryCard` membungkus `DepthCard` dgn `GpuCachedLayer(depthCardLayerMargin() = 44dp)`. Default `false` -> Resizer/GIF/Kompres TAK berubah.
+2. `bakeBitmap(..., opaque = false, block)`: `opaque = true` -> `ImageBitmap(hasAlpha = false)`; dipakai HANYA oleh bake latar (`obtainBackdropBake`, Ornaments.kt) — semua warna dasar tema opak (0xFF; diperiksa di Color.kt) jadi tampilan sama, quad latar digambar tanpa blending.
+3. `DepthBakery`: `newSingleThreadExecutor` -> `newFixedThreadPool(BAKE_THREADS = 3)`. Tiap bake mandiri (Paint segar, bitmap sendiri); peta slot hanya disentuh utas utama.
+4. Log jank: tiap baris kini memuat `tab=<HOME|MAIN|STUDIO|BATCH|GIF|COMPRESSOR|LOGCAT>` (`VideoResizerApp` -> `onScreenChange` -> `MainActivity.currentTab`); header `Bake:` dari Batch 105 tetap. Dengan ini log berikutnya bisa dibaca PER LAYAR.
+
+**Tab baru "Logcat Aplikasi" (`LogcatScreen.kt`, `LogcatSource.kt` BARU; `Screen.LOGCAT`; baris ke-3 "Permata tersembunyi" di Beranda):**
+- Tanpa Shizuku: `logcat -v threadtime --pid=<pid>` (Android hanya memberi log milik app sendiri; tanpa izin khusus). Live (mengalir; dibatasi 4000 baris, disiram ke UI tiap 250 md), filter level (V/D/I/W/E), cari teks, "Ikuti ujung", Salin (1500 baris terakhir), Simpan (`CrashLogger.logRaw` -> `Documents/VideoResizer/logs/logcat_*.txt`, retensi 50), Bagikan (FileProvider `cache`), Bersihkan tampilan. Daftar = baris teks datar (tanpa kartu timbul per baris) supaya layar diagnostik tak menambah beban GPU; kontrol memakai `GpuCachedLayer`.
+- Dengan izin Shizuku: kartu status (belum jalan / pra-v11 / belum diizinkan / ditolak permanen / diizinkan) + tombol "Izinkan Shizuku" (`Shizuku.requestPermission`) / "Buka Shizuku"; pemantau binder + hasil izin + ON_RESUME. Setelah diizinkan: chip "Semua buffer (Shizuku)" (`logcat -b all --uid=<uid>`) dan 3 dump: Logcat penuh, `dumpsys gfxinfo <pkg> framestats` (data GPU/jank), `dumpsys meminfo <pkg>`; hasil dump bisa disimpan (`dump_*.txt`) / dibagikan / dicari.
+- `Shizuku.newProcess` bersifat private sejak API 13 (jalur resmi = UserService + AIDL): dipanggil lewat REFLEKSI (`sh -c "<cmd> 2>&1"`) supaya tak butuh AIDL/servis baru. Bila API Shizuku berubah, panggilan ini yang pertama gagal (pesan galat tampil di tab). Keluaran dibaca baris demi baris (`useLines`), tidak pernah dimuat utuh.
+- Dependency `dev.rikka.shizuku:api` + `:provider` 13.1.5; manifest: `ShizukuProvider` (exported, permission `INTERACT_ACROSS_USERS_FULL`), `uses-permission moe.shizuku.manager.permission.API_V23`, `<queries>` paket `moe.shizuku.privileged.api`.
+- `ArchitectureTest.kt`: `LogcatScreen.kt` -> `UI_FILES`; `LogcatSource.kt` -> `ENGINE_FILES` + `STANDALONE_FILES` (tak bergantung ke berkas proyek lain).
+
+**Tidak diubah:** `ResizerScreen`/GIF/Kompres, `VideoResizer.kt`, persistence, izin lama, signing, versionCode/versionName, R8 (tetap off), governor refresh rate.
+
+**Validasi:** kurung seimbang 7 berkas Kotlin/Gradle + manifest XML valid. NOT VERIFIED: kompilasi Kotlin/Gradle (kotlinc/Android SDK/Maven tak ada di sandbox), Compose 1.8.x, lintDebug, SpotBugs, detekt, ArchUnit, tes, perilaku Shizuku di HP, dan penurunan GPU nyata (butuh `jank_*.txt` baru + dump gfxinfo).
+
+**Bila MERAH:** baca `e:` pertama. Kandidat: `Layout`/`Constraints.offset` (Depth.kt, impor `androidx.compose.ui.unit.offset`), `ImageBitmap(hasAlpha = ...)`, SAM `Shizuku.On*Listener`, refleksi `getDeclaredMethod("newProcess", ...)`, `DumpKind.entries`. Jalan balik = `Vidsize_v105.zip`.
+**Bila tampilan salah:** bayangan chip/kartu terpotong tepi -> naikkan `CHIP_LAYER_MARGIN`/`depthCardLayerMargin()`; masih berat -> baca `tab=` + `gpu` di jank log baru dan `gfxinfo` dari tab Logcat; layer jadi biang -> lepas `cached = true` / `GpuCachedLayer` per situs (default sudah mati untuk layar lain).
+
 ## Batch 105: gulir slowmo di semua tab — slot bake kedalaman tak lagi dikosongkan saat anggaran penuh (elemen hidup + latar layar-penuh jatuh ke gambar langsung yang berat, tanpa bake ulang)
 
 User (setelah v104): "Long screenshot telah teratasi namun bergulir masih agak slowmo!!" (tanpa `jank_*.txt`, tanpa nama layar).

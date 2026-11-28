@@ -7,7 +7,6 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +29,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,12 +58,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +91,9 @@ import kotlinx.coroutines.withContext
  * "Hapus semua", tiap baris = ikon jenis, nama singkat, waktu/ukuran, ikon Bagikan & Hapus (target sentuh 48dp). Semua permukaan DATAR
  * (warna tipis + garis tepi, tanpa bayangan blur/kartu timbul/lapisan tekstur) supaya layar diagnostik ini tak menambah beban GPU
  * (jank tab LOGCAT: gpu 11,8-12,6 md > tenggat 11,6 md @120Hz, run 29 Nov 2026).
+ *
+ * Batch 109: panel "Dump lanjutan" (semua buffer / gfxinfo / meminfo sebagai tombol terpisah) DIHAPUS. Hanya SATU tombol "Kumpulkan log
+ * aplikasi" = satu paket lengkap dalam satu berkas (isi paket menyesuaikan izin Shizuku, lihat `LogcatSource.collect`).
  */
 
 private val SECTION_GAP = 24.dp
@@ -140,7 +136,7 @@ fun LogcatScreen(onBack: () -> Unit) {
     var history by remember { mutableStateOf<List<LogEntry>>(emptyList()) }
     var historyLoaded by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
-    var busyKind by remember { mutableStateOf<CollectKind?>(null) }
+    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<List<LogEntry>?>(null) }
@@ -160,21 +156,25 @@ fun LogcatScreen(onBack: () -> Unit) {
         historyLoaded = true
     }
 
-    fun startCollect(kind: CollectKind) {
-        if (busyKind != null) return
+    fun startCollect() {
+        if (busy) return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        busyKind = kind
+        busy = true
         message = null
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) { attempt { LogcatSource.collect(context, kind) } }
-            busyKind = null
+            val outcome = withContext(Dispatchers.IO) { attempt { LogcatSource.collect(context) } }
+            busy = false
             outcome
-                .onSuccess { count ->
-                    message = "${kind.title()}: $count baris disimpan ke riwayat."
-                    messageIsError = false
+                .onSuccess { result ->
+                    message = if (result.failedSections == 0) {
+                        "$LOG_TITLE: ${result.lines} baris disimpan ke riwayat."
+                    } else {
+                        "$LOG_TITLE: ${result.lines} baris disimpan; ${result.failedSections} bagian gagal (galat mentah ada di berkas)."
+                    }
+                    messageIsError = result.failedSections > 0
                     reloadKey++
                 }
-                .onFailure { fail(kind.title(), it) }
+                .onFailure { fail(LOG_TITLE, it) }
         }
     }
 
@@ -287,7 +287,7 @@ fun LogcatScreen(onBack: () -> Unit) {
             item(key = "collect", contentType = "collect") {
                 CollectSection(
                     granted = granted,
-                    busyKind = busyKind,
+                    busy = busy,
                     message = message,
                     isError = messageIsError,
                     onCollect = ::startCollect
@@ -316,8 +316,7 @@ fun LogcatScreen(onBack: () -> Unit) {
                         }
                     }
                     HistoryRow(
-                        kind = entry.kind,
-                        title = entry.kind?.title() ?: entry.name,
+                        title = if (entry.name.startsWith("${LogcatSource.FILE_PREFIX}_")) LOG_TITLE else entry.name,
                         detail = detail,
                         onShare = { share(entry) },
                         onDelete = {
@@ -331,36 +330,10 @@ fun LogcatScreen(onBack: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- teks & ikon per jenis (khusus layar; label panjang di CollectKind dipakai header berkas)
-
-/** Nama singkat jenis pengumpulan untuk tombol, baris riwayat, dan pesan hasil. */
-private fun CollectKind.title(): String = when (this) {
-    CollectKind.APP_LOG -> "Log aplikasi"
-    CollectKind.ALL_BUFFERS -> "Semua buffer"
-    CollectKind.GFXINFO -> "gfxinfo"
-    CollectKind.MEMINFO -> "meminfo"
-}
-
-/** Satu kalimat pendek: apa isi berkasnya. */
-private fun CollectKind.summary(): String = when (this) {
-    CollectKind.APP_LOG -> hint
-    CollectKind.ALL_BUFFERS -> "Termasuk proses sebelumnya yang sudah mati (crash lama)."
-    CollectKind.GFXINFO -> "Statistik frame GPU/jank untuk membaca beban GPU."
-    CollectKind.MEMINFO -> "Pemakaian memori aplikasi."
-}
-
-private fun CollectKind.icon(): ImageVector = when (this) {
-    CollectKind.APP_LOG -> Icons.Filled.Description
-    CollectKind.ALL_BUFFERS -> Icons.Filled.Layers
-    CollectKind.GFXINFO -> Icons.Filled.Speed
-    CollectKind.MEMINFO -> Icons.Filled.Memory
-}
+/** Nama berkas paket log di riwayat dan pesan hasil (berkas lama `dump_*` tetap memakai nama berkasnya). */
+private const val LOG_TITLE = "Log aplikasi"
 
 // ---------------------------------------------------------------- permukaan datar (tanpa bayangan blur / lapisan tekstur)
-
-/** Warna dasar panel datar: tipis di atas latar tema, terbaca di tema gelap maupun terang. */
-@Composable
-private fun panelColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
 
 @Composable
 private fun panelBorderColor(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
@@ -454,33 +427,22 @@ private fun ShizukuStatusPanel(
     }
 }
 
-/** Bagian "Kumpulkan log": satu tombol utama, umpan balik tepat di bawahnya, lalu dump lanjutan (Shizuku). Hasil masuk riwayat, bukan layar. */
+/** Bagian "Kumpulkan log": SATU tombol (paket lengkap) + keterangan isi paket + umpan balik hasil. Hasil masuk riwayat, bukan layar. */
 @Composable
-private fun CollectSection(
-    granted: Boolean,
-    busyKind: CollectKind?,
-    message: String?,
-    isError: Boolean,
-    onCollect: (CollectKind) -> Unit
-) {
+private fun CollectSection(granted: Boolean, busy: Boolean, message: String?, isError: Boolean, onCollect: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = SECTION_GAP), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel("Kumpulkan log", "Satu ketukan menyimpan satu berkas ke riwayat. Isi log tidak ditampilkan di layar.")
-        PrimaryCollectButton(
-            busy = busyKind == CollectKind.APP_LOG,
-            enabled = busyKind == null,
-            onClick = { onCollect(CollectKind.APP_LOG) }
-        )
+        PrimaryCollectButton(granted = granted, busy = busy, onClick = onCollect)
         if (message != null) FeedbackBanner(message = message, isError = isError)
-        AdvancedCollectPanel(granted = granted, busyKind = busyKind, onCollect = onCollect)
     }
 }
 
 @Composable
-private fun PrimaryCollectButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PrimaryCollectButton(granted: Boolean, busy: Boolean, onClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Button(
             onClick = onClick,
-            enabled = enabled,
+            enabled = !busy,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
@@ -496,7 +458,11 @@ private fun PrimaryCollectButton(busy: Boolean, enabled: Boolean, onClick: () ->
             )
         }
         Text(
-            CollectKind.APP_LOG.hint,
+            if (granted) {
+                "Paket lengkap: semua buffer logcat (termasuk proses sebelumnya yang sudah mati), gfxinfo, dan meminfo."
+            } else {
+                "Log proses app ini. Izinkan Shizuku untuk paket lengkap (semua buffer, gfxinfo, meminfo)."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
@@ -523,94 +489,6 @@ private fun FeedbackBanner(message: String, isError: Boolean) {
             modifier = Modifier.size(20.dp)
         )
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-/**
- * Panel "Dump lanjutan" (semua buffer, gfxinfo, meminfo). Selalu tampil supaya pilihannya terlihat; baris nonaktif + keterangan
- * "Butuh izin Shizuku" selama belum [granted] (dulu disembunyikan sehingga user tak tahu opsi itu ada).
- */
-@Composable
-private fun AdvancedCollectPanel(granted: Boolean, busyKind: CollectKind?, onCollect: (CollectKind) -> Unit) {
-    val kinds = remember { CollectKind.entries.filter { it.viaShizuku } }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(panelColor(), PANEL_SHAPE)
-            .border(1.dp, panelBorderColor(), PANEL_SHAPE)
-            .padding(vertical = 4.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                "Dump lanjutan",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (!granted) {
-                Text("Butuh izin Shizuku", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        kinds.forEach { kind ->
-            HorizontalDivider(color = panelBorderColor())
-            AdvancedCollectRow(
-                kind = kind,
-                available = granted,
-                enabled = granted && busyKind == null,
-                busy = busyKind == kind,
-                onClick = { onCollect(kind) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun AdvancedCollectRow(kind: CollectKind, available: Boolean, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val dim = !available
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Icon(
-            imageVector = kind.icon(),
-            contentDescription = null,
-            tint = if (dim) scheme.onSurface.copy(alpha = 0.38f) else scheme.primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(
-                kind.title(),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = if (dim) scheme.onSurface.copy(alpha = 0.38f) else scheme.onSurface
-            )
-            Text(
-                kind.summary(),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (dim) scheme.onSurfaceVariant.copy(alpha = 0.6f) else scheme.onSurfaceVariant
-            )
-        }
-        if (busy) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else {
-            Icon(
-                imageVector = if (dim) Icons.Filled.Lock else Icons.Filled.Download,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant.copy(alpha = if (dim) 0.5f else 1f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
     }
 }
 
@@ -680,9 +558,9 @@ private fun HistoryEmpty(loaded: Boolean) {
     }
 }
 
-/** Satu baris riwayat (datar): ikon jenis, nama singkat, waktu • ukuran, ikon Bagikan & Hapus (48dp), garis pemisah. */
+/** Satu baris riwayat (datar): ikon berkas, nama singkat, waktu • ukuran, ikon Bagikan & Hapus (48dp), garis pemisah. */
 @Composable
-private fun HistoryRow(kind: CollectKind?, title: String, detail: String, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryRow(title: String, detail: String, onShare: () -> Unit, onDelete: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -695,7 +573,7 @@ private fun HistoryRow(kind: CollectKind?, title: String, detail: String, onShar
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = kind?.icon() ?: Icons.Filled.Description,
+                    imageVector = Icons.Filled.Description,
                     contentDescription = null,
                     tint = scheme.primary,
                     modifier = Modifier.size(20.dp)

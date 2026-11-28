@@ -1,5 +1,21 @@
 # Changelog
 
+## Batch 109: tab Logcat Aplikasi = SATU tombol paket lengkap (panel "Dump lanjutan" dihapus)
+
+User (setelah v108, dgn tangkapan layar tab Logcat Aplikasi + `logcat_20261129_062856_*.txt`; app 1.136): "saya gak usah kau bikin macam-macam tombol pengumpulan logcat. yang saya inginkan itu cuman 1 tombol yang sudah paket lengkap didalamnya!!"
+
+**Akar (dari tangkapan layar + kode v108):** layar memuat tombol utama "Kumpulkan log aplikasi" (hanya `logcat --pid` = 142 baris) DITAMBAH panel "Dump lanjutan" dengan 3 baris tombol terpisah (Semua buffer, gfxinfo, meminfo); tiap jenis = berkas terpisah di riwayat, sehingga user harus menekan 4 tombol untuk satu diagnosis.
+
+**Perbaikan:**
+- `LogcatSource.kt`: enum `CollectKind` (4 jenis) diganti `LogSection` (bagian DALAM paket) + `CollectResult(lines, failedSections)`; `collect(context)` tanpa parameter jenis -> SATU berkas `logcat_<ts>_<uuid>.txt` berpenanda `===== <bagian> =====`. Isi paket menyesuaikan izin Shizuku: diizinkan = semua buffer `-b all --uid` (sudah memuat log proses ini + proses sebelumnya yang mati) + `dumpsys gfxinfo framestats` + `dumpsys meminfo`; belum = `logcat --pid` saja. Bagian yang gagal TIDAK menggagalkan paket: stacktrace mentah ditulis di bagian itu + header berkas memuat `Bagian: NAMA=OK/GAGAL`; bila "semua buffer" gagal, `logcat --pid` ditambahkan sebagai cadangan; bila SEMUA bagian gagal -> `IOException`, tanpa berkas. Awalan nama berkas tetap `logcat_` (berkas lama v106-v108 tetap terbaca; `dump_*` lama tetap tampil dgn nama berkasnya supaya bisa dihapus).
+- `LogcatScreen.kt`: `AdvancedCollectPanel`/`AdvancedCollectRow` + ekstensi `title()/summary()/icon()` + `panelColor()` dihapus; tombol utama tetap SATU, keterangan di bawahnya menyesuaikan izin Shizuku (diizinkan: isi paket lengkap; belum: ajakan mengizinkan Shizuku). Spanduk hasil menyebut jumlah bagian gagal bila ada (nada galat). Baris riwayat: ikon berkas tunggal. Tombol/status Shizuku, riwayat, Bagikan/Hapus tak berubah.
+
+**Berkas kode (2):** `LogcatScreen.kt`, `LogcatSource.kt`. Dok: CHANGELOG/PROJECT_STATE/FILE_MANIFEST/README.
+
+**Validasi:** kotlinc 1.9.24 tanpa classpath: 0 galat sintaks baru; semua simbol milik proyek (`LogSection`, `CollectResult`, `LogEntry`, `FILE_PREFIX`, `LOG_TITLE`) terselesaikan; 2 galat sisa (`@OptIn` konstanta, `isAccessible`) IDENTIK dgn baseline v108 (artefak tanpa classpath); kurung `{}`/`()` seimbang; tak ada sisa `CollectKind`/`busyKind` di `app/src`. NOT VERIFIED: Gradle/Compose, ArchUnit/SpotBugs/detekt/lint, tes unit, dan perilaku di HP (paket Shizuku sungguhan).
+
+**Bila MERAH:** baca `e:` pertama. Kandidat: `LogcatSource.kt` (`IOException(String, Throwable)`, smart cast `result.error`), `LogcatScreen.kt` (impor yang tak lagi dipakai sudah dibuang: `clickable`, `Role`, `ImageVector`, `Layers`, `Lock`, `Memory`, `Speed`). Jalur kembali = `Vidsize_v108.zip`.
+
 ## Batch 108: 3 temuan log (back callback, EmojiCompat, GPU tab Logcat) + hierarki layar Logcat Aplikasi dirombak + haptic tegas di HP tanpa efek bawaan
 
 User (setelah v107, dgn tangkapan layar tab Logcat Aplikasi + `logcat_20261129_*.txt` + `jank_20261129_*.txt`; app 1.135, INFINIX X6850, Android 16, 1080x2436 @120Hz): "kerjakan 3 temuan tersebut. lalu ubah hierarchy yang Masih terlihat tidak profesional, simple, dan non user friendly!!" (pesan tak merinci "3 temuan"; ditentukan dari dua log + tangkapan layar).

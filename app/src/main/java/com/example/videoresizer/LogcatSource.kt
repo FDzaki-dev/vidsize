@@ -18,31 +18,34 @@ import java.util.UUID
 import rikka.shizuku.Shizuku
 
 /**
- * Sumber data tab Logcat Aplikasi — berkas mesin (non-UI) yang mandiri. TANPA aliran langsung (Batch 107): tiap permintaan
- * menjalankan perintah SEKALI, lalu menulis keluarannya ke satu berkas di `Documents/VideoResizer/logs` lewat MediaStore;
- * berkas-berkas itu = riwayat pengumpulan yang ditampilkan layar. Dua jalur:
+ * Sumber data tab Logcat Aplikasi — berkas mesin (non-UI) yang mandiri. TANPA aliran langsung (Batch 107); SATU tombol = SATU paket
+ * lengkap (Batch 109): [LogcatSource.collect] menjalankan semua bagian yang tersedia lalu menulisnya ke SATU berkas di
+ * `Documents/VideoResizer/logs` lewat MediaStore; berkas-berkas itu = riwayat pengumpulan yang ditampilkan layar. Dua jalur:
  *  - biasa: `logcat -d --pid=<pid>` dijalankan app sendiri (Android hanya memberi log milik app itu sendiri; tanpa izin khusus);
  *  - Shizuku: perintah dijalankan sebagai `shell` (uid 2000) sehingga bisa membaca semua buffer + `--uid` (termasuk proses
  *    sebelumnya) dan memanggil `dumpsys` (gfxinfo/meminfo) — butuh izin Shizuku yang diberikan pengguna.
- * Keluaran dibaca baris demi baris; hanya [MAX_LINES] baris TERAKHIR yang dipertahankan.
+ * Keluaran dibaca baris demi baris; hanya [MAX_LINES] baris TERAKHIR per bagian yang dipertahankan.
  */
 
 /** Status Shizuku untuk UI. */
 enum class ShizukuStatus { NOT_RUNNING, UNSUPPORTED, NO_PERMISSION, GRANTED }
 
-/**
- * Jenis pengumpulan log. [filePrefix] = awalan nama berkas sekaligus penentu jenis saat riwayat dibaca ulang dari nama berkas
- * (nama lama Batch 106 dipertahankan supaya berkas lama tetap muncul); [viaShizuku] = hanya bisa lewat izin Shizuku.
- */
-enum class CollectKind(val label: String, val hint: String, val filePrefix: String, val viaShizuku: Boolean) {
-    APP_LOG("Kumpulkan log aplikasi", "Log proses app ini; tanpa izin khusus.", "logcat", false),
-    ALL_BUFFERS("Semua buffer + proses sebelumnya", "Semua buffer logcat milik app, termasuk proses yang sudah mati (crash lama).", "dump_logcat", true),
-    GFXINFO("gfxinfo (GPU/jank)", "Statistik frame GPU/jank dari dumpsys; dasar membaca beban GPU.", "dump_gfxinfo", true),
-    MEMINFO("meminfo", "Pemakaian memori app dari dumpsys.", "dump_meminfo", true)
+/** Bagian paket log. [title] = judul penanda bagian di dalam berkas; [viaShizuku] = hanya bisa lewat izin Shizuku. */
+enum class LogSection(val title: String, val viaShizuku: Boolean) {
+    APP_LOG("logcat proses ini (--pid)", false),
+    ALL_BUFFERS("logcat semua buffer + proses sebelumnya (-b all --uid)", true),
+    GFXINFO("dumpsys gfxinfo framestats (GPU/jank)", true),
+    MEMINFO("dumpsys meminfo (memori)", true)
 }
 
-/** Satu entri riwayat: berkas hasil pengumpulan. [kind] null bila awalan nama tak dikenal; [sizeBytes] 0 bila MediaStore belum mengisinya. */
-class LogEntry(val uri: Uri, val name: String, val kind: CollectKind?, val sizeBytes: Long, val timeMs: Long)
+/** Hasil satu pengumpulan: [lines] = baris isi yang tersimpan (di luar header/penanda), [failedSections] = bagian yang gagal (rinciannya di berkas). */
+class CollectResult(val lines: Int, val failedSections: Int)
+
+/** Satu entri riwayat: berkas hasil pengumpulan. [sizeBytes] 0 bila MediaStore belum mengisinya. */
+class LogEntry(val uri: Uri, val name: String, val sizeBytes: Long, val timeMs: Long)
+
+/** Hasil satu bagian: [error] null = sukses dengan [lines] tak kosong. */
+private class SectionResult(val section: LogSection, val lines: List<String>, val error: Exception?)
 
 object LogcatSource {
 
@@ -54,6 +57,9 @@ object LogcatSource {
 
     private const val TAG = "LogcatSource"
 
+    /** Awalan nama berkas paket log (sama dengan nama lama Batch 106/107 supaya berkas lama tetap muncul di riwayat). */
+    const val FILE_PREFIX = "logcat"
+
     /** Folder yang sama dengan `CrashLogger` (konstanta dikembarkan: berkas ini sengaja mandiri). */
     private const val RELATIVE_DIR = "Documents/VideoResizer/logs/"
     private const val SHARE_DIR = "logcat"
@@ -61,11 +67,11 @@ object LogcatSource {
 
     // ------------------------------------------------------------------ perintah
 
-    fun collectCommand(kind: CollectKind, packageName: String): List<String> = when (kind) {
-        CollectKind.APP_LOG -> listOf("logcat", "-v", "threadtime", "-d", "--pid=${AndroidProcess.myPid()}")
-        CollectKind.ALL_BUFFERS -> listOf("logcat", "-v", "threadtime", "-d", "-b", "all", "--uid=${AndroidProcess.myUid()}")
-        CollectKind.GFXINFO -> listOf("dumpsys", "gfxinfo", packageName, "framestats")
-        CollectKind.MEMINFO -> listOf("dumpsys", "meminfo", packageName)
+    fun collectCommand(section: LogSection, packageName: String): List<String> = when (section) {
+        LogSection.APP_LOG -> listOf("logcat", "-v", "threadtime", "-d", "--pid=${AndroidProcess.myPid()}")
+        LogSection.ALL_BUFFERS -> listOf("logcat", "-v", "threadtime", "-d", "-b", "all", "--uid=${AndroidProcess.myUid()}")
+        LogSection.GFXINFO -> listOf("dumpsys", "gfxinfo", packageName, "framestats")
+        LogSection.MEMINFO -> listOf("dumpsys", "meminfo", packageName)
     }
 
     // ------------------------------------------------------------------ proses
@@ -150,21 +156,42 @@ object LogcatSource {
     // ------------------------------------------------------------------ kumpulkan
 
     /**
-     * Menjalankan [kind] SEKALI lalu menyimpan keluarannya sebagai berkas baru di riwayat; mengembalikan jumlah baris yang tersimpan
-     * (di luar header). Memblokir: panggil dari Dispatchers.IO. Melempar [IOException] bila keluaran kosong atau berkas gagal dibuat
-     * (berkas setengah jadi dihapus). Pemangkasan riwayat bersifat best-effort dan tak pernah menggagalkan pengumpulan.
+     * Mengumpulkan SATU paket lengkap lalu menyimpannya sebagai satu berkas baru di riwayat. Izin Shizuku diberikan = semua buffer
+     * (sudah memuat log proses ini) + gfxinfo + meminfo; belum = log proses ini saja. Bagian yang gagal tak menggagalkan paket: galat
+     * mentahnya ditulis di bagian itu; bila semua bagian gagal, melempar [IOException] (tanpa berkas). Bila "semua buffer" gagal,
+     * log proses ini ditambahkan sebagai cadangan. Memblokir: panggil dari Dispatchers.IO. Pemangkasan riwayat best-effort.
      */
-    fun collect(context: Context, kind: CollectKind): Int {
-        val lines = readTail(kind, context.packageName)
-        writeLog(context, kind, lines)
+    fun collect(context: Context): CollectResult {
+        val packageName = context.packageName
+        val plan = if (shizukuStatus() == ShizukuStatus.GRANTED) {
+            listOf(LogSection.ALL_BUFFERS, LogSection.GFXINFO, LogSection.MEMINFO)
+        } else {
+            listOf(LogSection.APP_LOG)
+        }
+        val results = ArrayList<SectionResult>()
+        for (section in plan) results.add(readSection(section, packageName))
+        val first = results.first()
+        if (first.section == LogSection.ALL_BUFFERS && first.error != null) results.add(readSection(LogSection.APP_LOG, packageName))
+        if (results.all { it.error != null }) {
+            throw IOException(results.first().error?.message ?: "Tidak ada bagian log yang berhasil dikumpulkan", results.first().error)
+        }
+        writeLog(context, results)
         runCatching { trimHistory(context) }.onFailure { Log.e(TAG, "trimHistory", it) }
-        return lines.size
+        return CollectResult(lines = results.sumOf { it.lines.size }, failedSections = results.count { it.error != null })
+    }
+
+    /** Menjalankan satu bagian; [Exception] dicatat di hasil (bukan dilempar) supaya bagian lain tetap terkumpul. */
+    private fun readSection(section: LogSection, packageName: String): SectionResult = try {
+        SectionResult(section, readTail(section, packageName), null)
+    } catch (e: Exception) {
+        Log.e(TAG, "readSection ${section.name}", e)
+        SectionResult(section, emptyList(), e)
     }
 
     /** Membaca keluaran perintah sampai habis; hanya [MAX_LINES] baris terakhir yang disimpan di memori. */
-    private fun readTail(kind: CollectKind, packageName: String): List<String> {
-        val cmd = collectCommand(kind, packageName)
-        val process = if (kind.viaShizuku) startShizuku(cmd) else startPlain(cmd)
+    private fun readTail(section: LogSection, packageName: String): List<String> {
+        val cmd = collectCommand(section, packageName)
+        val process = if (section.viaShizuku) startShizuku(cmd) else startPlain(cmd)
         val tail = ArrayDeque<String>()
         try {
             process.inputStream.bufferedReader().useLines { all ->
@@ -180,12 +207,15 @@ object LogcatSource {
         return tail
     }
 
-    /** Menulis [lines] (+ header) ke `<awalan>_<ts>_<uuid>.txt` lewat MediaStore, ditulis berpenyangga; berkas gagal = dihapus. */
-    private fun writeLog(context: Context, kind: CollectKind, lines: List<String>) {
+    /**
+     * Menulis [results] (header + satu penanda per bagian) ke `logcat_<ts>_<uuid>.txt` lewat MediaStore, ditulis berpenyangga; berkas
+     * gagal = dihapus. Bagian gagal ditulis sebagai stacktrace mentah tanpa penjelasan buatan.
+     */
+    private fun writeLog(context: Context, results: List<SectionResult>) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(FileColumns.DISPLAY_NAME, "${kind.filePrefix}_${stamp}_${UUID.randomUUID()}.txt")
+            put(FileColumns.DISPLAY_NAME, "${FILE_PREFIX}_${stamp}_${UUID.randomUUID()}.txt")
             put(FileColumns.MIME_TYPE, "text/plain")
             put(FileColumns.RELATIVE_PATH, RELATIVE_DIR)
         }
@@ -195,9 +225,18 @@ object LogcatSource {
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("Gagal membuka berkas keluaran")
             out.bufferedWriter(Charsets.UTF_8).use { writer ->
-                writer.write(headerFor(context, kind.label))
-                for (line in lines) {
-                    writer.write(line)
+                writer.write(headerFor(context, results))
+                for (result in results) {
+                    writer.write("===== ${result.section.title} =====")
+                    writer.newLine()
+                    if (result.error != null) {
+                        writer.write(Log.getStackTraceString(result.error))
+                        writer.newLine()
+                    }
+                    for (line in result.lines) {
+                        writer.write(line)
+                        writer.newLine()
+                    }
                     writer.newLine()
                 }
             }
@@ -207,25 +246,26 @@ object LogcatSource {
         }
     }
 
-    private fun headerFor(context: Context, title: String): String {
+    private fun headerFor(context: Context, results: List<SectionResult>): String {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         return buildString {
-            appendLine("=== Vidsize $title ===")
+            appendLine("=== Vidsize Paket log ===")
             appendLine("Timestamp: ${Date()}")
             appendLine("App version: ${info?.versionName}")
             appendLine("OS: Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
             appendLine("Device model: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            appendLine("Bagian: " + results.joinToString(", ") { "${it.section.name}=${if (it.error == null) "OK" else "GAGAL"}" })
             appendLine()
         }
     }
 
     // ------------------------------------------------------------------ riwayat
 
-    /** Riwayat = berkas `logcat_*`/`dump_*` milik app ini di folder log, terbaru dulu. Melempar bila MediaStore menolak kueri. */
+    /** Riwayat = berkas `logcat_*` (paket log) + `dump_*` (lama, Batch 106/107) milik app ini di folder log, terbaru dulu. Melempar bila MediaStore menolak kueri. */
     fun listHistory(context: Context): List<LogEntry> {
         val projection = arrayOf(FileColumns._ID, FileColumns.DISPLAY_NAME, FileColumns.SIZE, FileColumns.DATE_ADDED)
         val selection = "${FileColumns.RELATIVE_PATH} = ? AND (${FileColumns.DISPLAY_NAME} LIKE ? OR ${FileColumns.DISPLAY_NAME} LIKE ?)"
-        val args = arrayOf(RELATIVE_DIR, "logcat_%.txt", "dump_%.txt")
+        val args = arrayOf(RELATIVE_DIR, "${FILE_PREFIX}_%.txt", "dump_%.txt")
         val entries = ArrayList<LogEntry>()
         context.contentResolver.query(
             MediaStore.Files.getContentUri("external"), projection, selection, args, "${FileColumns.DATE_ADDED} DESC"
@@ -240,7 +280,6 @@ object LogcatSource {
                     LogEntry(
                         uri = MediaStore.Files.getContentUri("external", cursor.getLong(idColumn)),
                         name = name,
-                        kind = CollectKind.entries.firstOrNull { name.startsWith("${it.filePrefix}_") },
                         sizeBytes = cursor.getLong(sizeColumn),
                         timeMs = cursor.getLong(dateColumn) * 1000L
                     )

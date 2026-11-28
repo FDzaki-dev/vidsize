@@ -1,5 +1,20 @@
 # Changelog
 
+## Batch 107: tab Logcat Aplikasi tanpa tampilan log langsung: status Shizuku + aksi kumpul log + riwayat
+
+User (setelah v106, dengan tangkapan layar tab Logcat Aplikasi + `Vidsize_laporan-untuk-claude_run47.zip`): "kagak usah lu tampilkan real time logcat nya juga, kan jadi useless tab nya akibat dipaksa gulir kebawah. yang gw butuhkan itu cuman riwayat user pasca menekan button/mengumpulkan logcat, opsi yang actionable, status perizinan Shizuku nya!!"
+
+**Akar (dari kode v106 + tangkapan layar):** layar mengalirkan `logcat --pid` hidup dan mengikuti ujung; setiap sentuhan jari menghasilkan baris log milik app sendiri (`VRI[MainActivity] enqueueInputEvent: MotionEvent ...`), jadi tiap gulir/sentuh menambah baris baru dan daftar terseret ke bawah (umpan balik: melihat log = menghasilkan log).
+
+**Perubahan (3 berkas kode/konfigurasi):**
+1. `LogcatScreen.kt` ditulis ulang. Tanpa aliran/filter/"Ikuti ujung". Isi layar: (a) kartu **Status Shizuku** (Tidak aktif / Versi terlalu lama / Belum diizinkan / Izin ditolak / Diizinkan) + satu aksi (Izinkan Shizuku / Buka Shizuku); (b) kartu **Kumpulkan log**: "Kumpulkan log aplikasi" selalu ada; "Semua buffer + proses sebelumnya", "gfxinfo (GPU/jank)", "meminfo" muncul setelah Shizuku diizinkan; sekali tekan = satu berkas, isi tidak ditampilkan; hasil/galat tampil sebagai satu baris pesan; (c) **Riwayat pengumpulan**: daftar datar terbaru-dulu (jenis, waktu, ukuran) dengan Bagikan / Hapus, "Hapus semua", dialog konfirmasi hapus. Galat dicatat mentah lewat `CrashLogger.logCaught`.
+2. `LogcatSource.kt`: `streamLogcat`/`LogLine`/parser/`MAX_LINES` aliran dibuang. `collect()` menjalankan perintah SEKALI, membaca baris demi baris (hanya 20.000 baris TERAKHIR di memori), menulis berpenyangga ke `Documents/VideoResizer/logs` lewat MediaStore (berkas gagal = dihapus); `listHistory()`, `deleteEntries()`, `copyToShareFile()` (salin berpenyangga ke cache + FileProvider); riwayat dipangkas ke 30 terbaru. Nama berkas sama dgn v106 (`logcat_*`, `dump_logcat_*`, `dump_gfxinfo_*`, `dump_meminfo_*`) sehingga berkas lama ikut tampil. Hasil `mkdirs()`/`delete()` kini dipakai (temuan RV_RETURN_VALUE_IGNORED run #47).
+3. `config/spotbugs/exclude.xml`: +NP_PARAMETER x `LogcatScreen.kt`, +BC_BAD_CAST x `LogcatScreen.kt` & `LogcatSource.kt` (bukti run #47, titik terbaca di kode v106; komentar di berkasnya).
+
+**Dari laporan run #47 (v106):** build hijau, ArchUnit 13/0, 40 tes lulus. Temuan di berkas yang disentuh hilang karena kodenya ditulis ulang: detekt TooGenericExceptionCaught x2, lint AutoboxingStateCreation x1, SpotBugs USO x3, MS_EXPOSE_REP x1, RV_RETURN_VALUE_IGNORED x2. Sisa temuan di berkas lain tidak disentuh.
+
+**Validasi:** kotlinc 1.9.24 0 galat sintaks pada 2 berkas; `LogcatSource.kt` dikompilasi vs stub Android (0 galat/peringatan di berkas itu); uji ujung-ke-ujung lokal dgn `logcat` palsu: 25.000 baris -> 20.000 terakhir tersimpan + header, keluaran kosong -> galat tanpa berkas, gagal tulis -> berkas dihapus, salinan bagikan identik + cache dipangkas; pola `Result`/`CrashLogger.nonFatal` diuji (Exception -> kegagalan, Error dilempar). detekt-cli 1.23.8 lokal: 0 temuan (baseline v106 = 2, sama dgn run #47). **NOT VERIFIED:** Gradle/Compose compile layar baru, ArchUnit, lint, SpotBugs, perilaku di perangkat (butuh run CI + uji HP).
+
 ## Batch 106: jank GPU Ekspor Batch + Riwayat (cache tekstur, latar opak, bake paralel) + tab Logcat Aplikasi dengan dump via Shizuku
 
 User (setelah v105, dengan `jank_20261128_162915_*.txt` + `Vidsize_v105.zip`): "paling berat di tab ekspor batch dan riwayat, penyebab masalah nya terletak pada GPU. sekalian bikin tab baru khusus logcat app sendiri, beserta perizinan dump via Shizuku!!"

@@ -65,6 +65,16 @@
     komposabel berparameter di kedua berkas; tak ada parameter `T?` yang ditulis di sumber kedua berkas — grep `?` pada parameter = kosong).
     Pola identik dgn Batch 65 (MainActivity.kt/VideoPickerScreen.kt/Theme.kt). Disaring SEMPIT: pola ini x `Depth.kt` & `Ornaments.kt`.
     Jalur audit: SpotBugs run berikutnya harus 10 -> 0.
+  - Batch 107 (bukti laporan run #47 = v106; semua titik terbaca di kode v106): berkas `LogcatScreen.kt` + `LogcatSource.kt`.
+    * NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE x15 pada `LogcatScreen.kt`: 5 berbaris (173 deklarasi `fun LogcatScreen(`, 290 `Column(`,
+      292 `ShizukuCard(`, 308 `DepthChip(`, 423 `Column(` di dalam `DepthCard`) = situs deklarasi/pemanggilan composable, tempat kompilator Compose
+      menyisipkan argumen sintetis `$composer` (@Nullable), param `#$composer` 5/5; 10 titik `:0` = SEMUA metode `invoke(CoroutineScope, Continuation)#p2`
+      dari lambda suspend (`LaunchedEffect`, `scope.launch`, `withContext`, `coroutineScope`) = parameter `Continuation` sintetis. Tak ada parameter `T?`
+      yang ditulis di sumber. Pola identik dgn Batch 65/67/84. Disaring SEMPIT: pola ini x berkas `LogcatScreen.kt`.
+    * BC_BAD_CAST_TO_ABSTRACT_COLLECTION x2 (`LogcatScreen.kt:542` > 457 baris, `LogcatSource.kt:182` > 177 baris) = nomor baris MELEWATI akhir berkas,
+      elemen kode `destination$iv$iv` = tubuh `inline` stdlib (`filter`/`map`) yang disalin kompilator, bukan kode proyek (bukti sama dgn Batch 66).
+      Disaring per berkas. Yang TIDAK disaring: USO_UNSAFE_OBJECT_SYNCHRONIZATION x3, MS_EXPOSE_REP x1 dan RV_RETURN_VALUE_IGNORED_BAD_PRACTICE x2 di dua
+      berkas itu (kode asli; hilang karena kodenya ditulis ulang di Batch 107).
 -->
 <FindBugsFilter>
   <Match>
@@ -106,6 +116,10 @@
     <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
     <Source name="AppUpdater.kt"/>
   </Match>
+  <Match>
+    <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
+    <Source name="LogcatScreen.kt"/>
+  </Match>
   <!-- Batch 90 (run #30): DepthBakery.totalBytes = pembukuan anggaran cache bake pada objek tunggal (hanya utas utama) sengaja, bukan bug. -->
   <Match>
     <Bug pattern="ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"/>
@@ -135,6 +149,14 @@
   <Match>
     <Bug pattern="BC_BAD_CAST_TO_ABSTRACT_COLLECTION"/>
     <Source name="VideoPickerScreen.kt"/>
+  </Match>
+  <Match>
+    <Bug pattern="BC_BAD_CAST_TO_ABSTRACT_COLLECTION"/>
+    <Source name="LogcatScreen.kt"/>
+  </Match>
+  <Match>
+    <Bug pattern="BC_BAD_CAST_TO_ABSTRACT_COLLECTION"/>
+    <Source name="LogcatSource.kt"/>
   </Match>
   <Match>
     <Bug pattern="NP_NULL_ON_SOME_PATH"/>

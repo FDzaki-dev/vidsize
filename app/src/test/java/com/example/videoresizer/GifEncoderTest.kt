@@ -352,4 +352,99 @@ class GifEncoderTest {
         assertEquals("anggaran longgar -> toleransi serendah mungkin", 0, under.level)
         assertTrue(!under.isHopeless(60, bytes))
     }
+
+    // ---- Batch 115: kualitas Tinggi/Standar/Rendah, Kompres, lantai governor, kuantisasi paralel ----
+
+    @Test
+    fun profilKualitas_presetKompres_dan_profilDarurat_dipetakanBenar() {
+        fun check(p: GifQualityProfile, colors: Int, dither: Boolean, floor: Int, start: Int, label: String) {
+            assertEquals("$label palet", colors, p.paletteColors)
+            assertEquals("$label dither", dither, p.dither)
+            assertEquals("$label lantai", floor, p.minLevel)
+            assertEquals("$label mulai", start, p.startLevel)
+        }
+        check(GifQualityProfile.of(GifQuality.TINGGI, null), 255, true, 0, 3, "Tinggi")
+        check(GifQualityProfile.of(GifQuality.STANDAR, null), 255, true, 4, 5, "Standar")
+        check(GifQualityProfile.of(GifQuality.RENDAH, null), 127, false, 7, 8, "Rendah")
+        // Kompres 100% = tanpa kompres tambahan; 70% = ringan; 10% = paling agresif.
+        check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, 3, "Tinggi+100")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, true, 1, 4, "Tinggi+70")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 31, false, 4, 7, "Tinggi+10")
+        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 31, false, GifSizeGovernor.MAX_LEVEL, GifSizeGovernor.MAX_LEVEL, "Rendah+10")
+        // Persen di luar rentang dijepit.
+        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 31, false, 4, 7, "Tinggi+5")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, 3, "Tinggi+500")
+        // Makin kecil persen = lantai tak pernah turun, palet tak pernah naik.
+        var prevFloor = -1
+        var prevColors = Int.MAX_VALUE
+        for (percent in 100 downTo 10 step 5) {
+            val p = GifQualityProfile.of(GifQuality.STANDAR, percent)
+            assertTrue("lantai monoton", p.minLevel >= prevFloor)
+            assertTrue("palet monoton", p.paletteColors <= prevColors)
+            assertTrue("mulai >= lantai", p.startLevel >= p.minLevel)
+            prevFloor = p.minLevel
+            prevColors = p.paletteColors
+        }
+        val emergency = GifQualityProfile.of(GifQuality.TINGGI, null).emergency()
+        check(emergency, 63, false, GifSizeGovernor.MAX_LEVEL, GifSizeGovernor.MAX_LEVEL, "darurat")
+        assertTrue(emergency.isAtLeastEmergency())
+        assertTrue(!GifQualityProfile.of(GifQuality.TINGGI, null).isAtLeastEmergency())
+        assertTrue(GifQualityProfile.of(GifQuality.RENDAH, 10).isAtLeastEmergency())
+    }
+
+    @Test
+    fun pengendaliUkuran_lantaiLevel_takPernahTurunDiBawahLantai_dan_mulaiDijepit() {
+        val governor = GifSizeGovernor(
+            totalFrames = 300, targetBytes = 30_000_000L, hardLimitBytes = 33_000_000L, minLevel = 5, startLevel = 0
+        )
+        assertEquals("mulai dijepit ke lantai", 5, governor.level)
+        var bytes = 0L
+        for (f in 1..60) {
+            bytes += 2_000L // sangat irit -> tanpa lantai level akan turun ke 0
+            governor.record(f, 2_000L, bytes)
+            assertTrue("level tak boleh di bawah lantai", governor.level >= 5)
+        }
+        assertEquals(5, governor.level)
+    }
+
+    @Test
+    fun kuantisasiParalel_identikByteDemiByteDenganBerurutan_termasukRegionBerubah() {
+        val width = 97 // ganjil: pembagian pita tak rata
+        val height = 61
+        val histogram = GifColorHistogram()
+        scene(width, height, 0, Random(1)).let { histogram.add(it, it.size, 1) }
+        val palette = histogram.buildPalette(255)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            for (bands in intArrayOf(2, 3, 4, 8)) for (dither in booleanArrayOf(true, false)) {
+                val sequential = GifFrameQuantizer(palette, width, height)
+                val parallel = GifFrameQuantizer(palette, width, height)
+                val rnd1 = Random(11)
+                val rnd2 = Random(11)
+                for (step in 0 until 6) {
+                    val tolerance = if (step % 2 == 0) 0 else 3 * 8 * 8
+                    val a = sequential.quantize(scene(width, height, step, rnd1), tolerance, dither)
+                    val b = parallel.quantizeParallel(scene(width, height, step, rnd2), tolerance, dither, executor, bands)
+                    assertEquals("berubah (bands=$bands dither=$dither step=$step)", a, b)
+                    assertTrue("kanvas identik (bands=$bands dither=$dither step=$step)", sequential.copyCanvas().contentEquals(parallel.copyCanvas()))
+                    assertEquals(sequential.regionLeft, parallel.regionLeft)
+                    assertEquals(sequential.regionTop, parallel.regionTop)
+                    assertEquals(sequential.regionWidth, parallel.regionWidth)
+                    assertEquals(sequential.regionHeight, parallel.regionHeight)
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun writerPalette_salinan_takMembocorkanBufferInternal() {
+        val palette = intArrayOf(0x112233, 0x445566)
+        val quantizer = GifFrameQuantizer(palette, 4, 4)
+        val first = quantizer.writerPalette
+        first[0] = 0
+        assertEquals("buffer internal tak boleh berubah", 0x112233, quantizer.writerPalette[0])
+        assertEquals(palette.size + 1, first.size)
+    }
 }

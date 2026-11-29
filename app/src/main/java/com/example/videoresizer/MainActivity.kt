@@ -39,6 +39,7 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -5466,6 +5467,15 @@ private fun openGifInGallery(context: android.content.Context, uri: Uri) {
     }
 }
 
+/** Metadata sumber untuk layar GIF: durasi, ukuran mentah (untuk pratinjau) dan ukuran TAMPIL (rotasi diperhitungkan; untuk label Resolusi). */
+private data class GifSourceInfo(val durationMs: Long, val width: Int, val height: Int, val displayWidth: Int, val displayHeight: Int)
+
+/** Batch 115: lebar slider Resolusi dibulatkan ke kelipatan 10 px; ujung atas = ukuran asli sumber (1:1) persis. */
+private fun snapGifWidth(raw: Int, minWidth: Int, maxWidth: Int): Int {
+    if (raw >= maxWidth - 4) return maxWidth
+    return (((raw + 5) / 10) * 10).coerceIn(minWidth, maxWidth)
+}
+
 /**
  * Standalone "Video ke GIF" screen. Deliberately not folded into
  * ResizerScreen: GIF export is a completely different pipeline
@@ -5499,7 +5509,12 @@ private fun GifScreen(
     var trimRange by remember { mutableStateOf(0f..1f) }
     var filmstrip by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var fps by remember { mutableIntStateOf(30) }
+    var displayWidth by remember { mutableIntStateOf(0) }
+    var displayHeight by remember { mutableIntStateOf(0) }
     var targetWidth by remember { mutableIntStateOf(540) }
+    var gifQuality by remember { mutableStateOf(GifQuality.TINGGI) }
+    var compressEnabled by remember { mutableStateOf(false) }
+    var compressPercent by remember { mutableFloatStateOf(70f) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var resultFile by remember { mutableStateOf<File?>(null) }
@@ -5511,10 +5526,10 @@ private fun GifScreen(
     // down — both need "duration/width/height of this uri, or null if it
     // can't be read", so this factors out the duplicate MediaMetadataRetriever
     // probe rather than having two near-identical copies of it in one screen.
-    suspend fun loadSourceMetadata(uri: Uri): Triple<Long, Int, Int>? = withContext(Dispatchers.IO) {
+    suspend fun loadSourceMetadata(uri: Uri): GifSourceInfo? = withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {
-            CrashLogger.nonFatal<Triple<Long, Int, Int>?>(
+            CrashLogger.nonFatal<GifSourceInfo?>(
                 onFailure = { e ->
                     android.util.Log.e(LOG_TAG, "loadSourceMetadata", e)
                     CrashLogger.logCaught(context, "loadSourceMetadata", e)
@@ -5525,7 +5540,9 @@ private fun GifScreen(
                 val d = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                if (d > 0) Triple(d, w, h) else null
+                val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                val quarterTurn = rotation == 90 || rotation == 270
+                if (d > 0) GifSourceInfo(d, w, h, if (quarterTurn) h else w, if (quarterTurn) w else h) else null
             }
         } finally {
             retriever.release()
@@ -5548,9 +5565,11 @@ private fun GifScreen(
             val loaded = loadSourceMetadata(uri)
             if (loaded != null) {
                 selectedUri = uri
-                durationMs = loaded.first
-                sourceWidth = loaded.second
-                sourceHeight = loaded.third
+                durationMs = loaded.durationMs
+                sourceWidth = loaded.width
+                sourceHeight = loaded.height
+                displayWidth = loaded.displayWidth
+                displayHeight = loaded.displayHeight
                 trimRange = 0f..1f
             } else {
                 message = "Video ini tidak bisa dibaca."
@@ -5566,11 +5585,13 @@ private fun GifScreen(
         val p = prefill ?: return@LaunchedEffect
         val loaded = loadSourceMetadata(p.uri)
         if (loaded != null) {
-            val (d, w, h) = loaded
+            val d = loaded.durationMs
             selectedUri = p.uri
             durationMs = d
-            sourceWidth = w
-            sourceHeight = h
+            sourceWidth = loaded.width
+            sourceHeight = loaded.height
+            displayWidth = loaded.displayWidth
+            displayHeight = loaded.displayHeight
             fps = p.fps
             targetWidth = p.targetWidth
             trimRange = (p.trimStartMs.toFloat() / d).coerceIn(0f, 1f)..(p.trimEndMs.toFloat() / d).coerceIn(0f, 1f)
@@ -5600,6 +5621,14 @@ private fun GifScreen(
     // with the backstop the exporter itself enforces, rather than letting
     // the UI promise something the exporter would silently cap anyway.
     val framesTooMany = estimatedFrames > GifExporter.MAX_FRAMES
+    // Batch 115: Resolusi = slider lebar; tinggi = rasio tampil sumber (rotasi diperhitungkan), jadi hasil ekspor 1:1 dgn video: seluruh
+    // frame diregangkan tepat ke WxH (tanpa crop/pita). Ujung atas slider = ukuran asli sumber.
+    val dispWidth = if (displayWidth > 0) displayWidth else sourceWidth
+    val dispHeight = if (displayHeight > 0) displayHeight else sourceHeight
+    val maxSliderWidth = if (dispWidth > 0) minOf(dispWidth, GifExporter.MAX_UI_WIDTH) else GifExporter.MAX_UI_WIDTH
+    val minSliderWidth = minOf(GifExporter.MIN_WIDTH, maxSliderWidth)
+    val effectiveWidth = targetWidth.coerceIn(minSliderWidth, maxSliderWidth)
+    val effectiveHeight = GifExporter.outputHeightFor(effectiveWidth, dispWidth, dispHeight)
 
     // Same reasoning as BatchScreen's BackHandler fix (see its comment):
     // no Navigation-Compose back stack here, screens are manual state, so
@@ -5701,24 +5730,82 @@ private fun GifScreen(
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Resolusi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                        Text("${effectiveWidth}x$effectiveHeight", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                    DepthSlider(
+                        value = effectiveWidth.toFloat(),
+                        onValueChange = { raw -> targetWidth = snapGifWidth(raw.roundToInt(), minSliderWidth, maxSliderWidth) },
+                        valueRange = minSliderWidth.toFloat()..maxSliderWidth.toFloat(),
+                        enabled = maxSliderWidth > minSliderWidth
+                    )
+                    Text(
+                        "Seluruh frame video diregangkan 1:1 ke resolusi ini (tanpa crop/pita hitam). Ujung kanan = ukuran asli video.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Lebar GIF", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    Text("Kualitas", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                     DepthChipFlow(spacing = 10.dp) {
-                        listOf(240, 360, 480, 540, 640, 720).forEach { w ->
+                        listOf(GifQuality.TINGGI, GifQuality.STANDAR, GifQuality.RENDAH).forEach { q ->
                             DepthChip(
-                                selected = targetWidth == w,
-                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); targetWidth = w },
-                                label = { Text("${w}px") }
+                                selected = gifQuality == q,
+                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); gifQuality = q },
+                                label = { Text(q.label) }
                             )
                         }
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = compressEnabled,
+                                role = Role.Checkbox,
+                                onValueChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); compressEnabled = it }
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = compressEnabled, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Kompres", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    }
+                    Text(
+                        "Ukuran file GIF dan kualitas berkurang",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (compressEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Kualitas kompresi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (compressEnabled) 1f else 0.5f))
+                        Text("${compressPercent.roundToInt()}%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (compressEnabled) 1f else 0.5f))
+                    }
+                    DepthSlider(
+                        value = compressPercent,
+                        onValueChange = { compressPercent = it },
+                        valueRange = GifQualityProfile.MIN_COMPRESS_PERCENT.toFloat()..GifQualityProfile.MAX_COMPRESS_PERCENT.toFloat(),
+                        enabled = compressEnabled
+                    )
+                }
+
                 Text(
                     if (framesTooMany) {
-                        "Perkiraan: ~$estimatedFrames frame — terlalu banyak untuk fps/lebar ini. Persingkat rentang trim, atau turunkan fps/lebar."
+                        "Perkiraan: ~$estimatedFrames frame — terlalu banyak untuk fps ini. Persingkat rentang trim, atau turunkan fps."
                     } else {
-                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Ukuran file dibatasi maks 13 MB: kualitas disesuaikan otomatis, dan klip panjang / gerakan banyak bisa diperkecil lebarnya. Klip 3-5 detik paling tajam di 30 fps."
+                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Ukuran file dibatasi maks 13 MB: kualitas disesuaikan otomatis dan resolusi pilihan dipertahankan; resolusi baru diperkecil bila klip terlalu panjang / bergerak banyak. Klip 3-5 detik paling tajam di 30 fps."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -5763,7 +5850,9 @@ private fun GifScreen(
                                         startMs = startMs,
                                         endMs = endMs,
                                         fps = fps,
-                                        targetWidth = targetWidth,
+                                        targetWidth = effectiveWidth,
+                                        quality = gifQuality,
+                                        compressPercent = if (compressEnabled) compressPercent.roundToInt() else null,
                                         outputFile = outFile,
                                         // Batal sungguhan: Job dibatalkan -> mesin berhenti di antara frame & menghapus berkas parsial.
                                         isCancelled = { !isActive },
@@ -5788,13 +5877,13 @@ private fun GifScreen(
                                         resultFile = outFile
                                         galleryUri = publicUri
                                         val sizeMb = String.format(java.util.Locale.US, "%.1f", result.sizeBytes / 1_000_000.0)
-                                        val requestedWidth = if (sourceWidth > 0) minOf(targetWidth, sourceWidth) else targetWidth
-                                        val shrunkNote = if (result.width in 1 until requestedWidth) {
-                                            " Lebar diperkecil dari ${requestedWidth}px agar tetap di bawah 13 MB."
+                                        val shrunkNote = if (result.width in 1 until effectiveWidth) {
+                                            " Resolusi diperkecil dari ${effectiveWidth}x$effectiveHeight agar tetap di bawah 13 MB."
                                         } else {
                                             ""
                                         }
-                                        val detail = "${result.width}x${result.height}, $sizeMb MB, ${result.frameCount} frame"
+                                        val compressNote = if (compressEnabled) ", kompres ${compressPercent.roundToInt()}%" else ""
+                                        val detail = "${result.width}x${result.height}, kualitas ${gifQuality.label}$compressNote, $sizeMb MB, ${result.frameCount} frame"
                                         message = if (publicUri != null) {
                                             "Selesai. GIF ($detail) tersimpan di Galeri > Pictures > VideoResizer.$shrunkNote"
                                         } else {
@@ -5830,7 +5919,7 @@ private fun GifScreen(
                                                     publicUri = publicUri?.toString(),
                                                     kind = "GIF",
                                                     gifFps = fps,
-                                                    gifWidthPx = targetWidth
+                                                    gifWidthPx = effectiveWidth
                                                 )
                                             )
                                         }

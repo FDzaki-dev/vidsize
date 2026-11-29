@@ -6,10 +6,17 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 sealed class GifExportResult {
@@ -26,18 +33,24 @@ sealed class GifExportResult {
 }
 
 /**
- * Mengubah rentang video menjadi GIF animasi. Batch 114: seluruh alur STREAMING (satu frame di memori pada satu waktu),
- * sehingga 30 fps / 500+ px tidak lagi memuat ratusan bitmap sekaligus.
+ * Mengubah rentang video menjadi GIF animasi. Seluruh alur STREAMING (beberapa frame di memori pada satu waktu), sehingga
+ * 30 fps / 500+ px tidak memuat ratusan bitmap sekaligus.
  *
- * Alur: (1) ambil beberapa frame sampel merata sepanjang klip -> palet global median-cut 255 warna ([GifColorHistogram]);
- * (2) tiap frame diambil lewat [MediaMetadataRetriever], dipetakan ke palet dengan dithering ordered dan dikodekan delta
- * terhadap frame sebelumnya ([GifFrameQuantizer]: hanya area yang berubah ditulis, sisanya transparan), lalu langsung
- * ditulis ke berkas ([GifStreamWriter]); (3) [GifSizeGovernor] menyesuaikan toleransi delta selama proses agar ukuran akhir
- * tidak melewati [MAX_OUTPUT_BYTES]; bila toleransi terlonggar pun tak cukup, proses diulang dengan lebar lebih kecil.
+ * Alur: (1) ambil beberapa frame sampel merata sepanjang klip -> palet global median-cut ([GifColorHistogram]); (2) frame
+ * diambil SEKUENSIAL lewat [VideoFrameDecoder] (MediaCodec; Batch 115) pada thread terpisah, sementara thread pemanggil memetakannya
+ * ke palet dgn dithering ordered + kuantisasi paralel antar-baris dan mengodekan delta terhadap frame sebelumnya
+ * ([GifFrameQuantizer]: hanya area berubah ditulis, sisanya transparan) langsung ke berkas ([GifStreamWriter]); (3)
+ * [GifSizeGovernor] menyesuaikan toleransi delta selama proses agar ukuran akhir tak melewati [MAX_OUTPUT_BYTES]. Bila toleransi
+ * terlonggar tak cukup: percobaan ulang dgn profil darurat (palet kecil, tanpa dither) pada resolusi yang SAMA, baru terakhir
+ * resolusi diperkecil.
  *
- * Sengaja terpisah dari pipeline VideoResizer/Transformer: GIF bukan codec yang bisa dituju Transformer.
+ * Geometri (Batch 115, "1:1 Stretch"): keluaran = seluruh frame sumber (rasio tampil, rotasi diperhitungkan) diregangkan tepat ke
+ * [outputHeightFor] x lebar terpilih; tanpa crop, tanpa pita, tanpa distorsi rasio.
  *
- * Panggil dari dispatcher latar (mis. Dispatchers.Default): pengambilan frame, kuantisasi, dan LZW sinkron.
+ * Jalur cepat dijaga: frame decode sekuensial pertama dibandingkan dgn frame `MediaMetadataRetriever` pada waktu yang sama
+ * ([FrameCompare]); bila beda jauh, tak didukung, atau decoder gagal di tengah jalan, sisa frame diambil lewat jalur lama.
+ *
+ * Panggil dari dispatcher latar (mis. Dispatchers.Default): proses sinkron dan memblokir sampai selesai.
  */
 object GifExporter {
 
@@ -50,17 +63,33 @@ object GifExporter {
     /** Batas KERAS ukuran berkas GIF (13 MB desimal); hasil tak pernah dikembalikan sebagai sukses bila melebihinya. */
     const val MAX_OUTPUT_BYTES = 13_000_000L
 
+    /** Lebar terkecil yang ditawarkan slider Resolusi. */
+    const val MIN_WIDTH = 160
+
+    /** Lebar terbesar yang ditawarkan slider Resolusi (di atas ini GIF nyaris pasti melewati 13 MB). */
+    const val MAX_UI_WIDTH = 1080
+
     /** Sasaran pengendali ukuran (sedikit di bawah batas keras agar ada ruang untuk varians frame). */
     private const val TARGET_OUTPUT_BYTES = 12_000_000L
 
     private const val WRITE_BUFFER_BYTES = 64 * 1024
     private const val PALETTE_SAMPLE_FRAMES = 10
     private const val PALETTE_SAMPLE_PIXELS = 60_000
-    private const val PALETTE_COLORS = 255
     private const val PALETTE_PROGRESS_PERCENT = 10
-    private const val MAX_ATTEMPTS = 3
-    private const val MIN_WIDTH = 160
+
+    /** Percobaan: awal, darurat (resolusi sama), lalu dua kali pengecilan resolusi. */
+    private const val MAX_ATTEMPTS = 4
     private const val MIN_DELAY_CS = 2
+
+    /** Pipeline: frame yang boleh mengantre / buffer total (antre + 1 diproses konsumen + 1 diisi produsen). */
+    private const val QUEUE_CAPACITY = 2
+    private const val POOL_SIZE = 4
+    private const val POLL_MS = 100L
+    private const val JOIN_TIMEOUT_MS = 5_000L
+    private const val MAX_WORKERS = 4
+
+    /** Ambang selisih rata-rata blok (skala 0..255) untuk menerima frame decode sekuensial terhadap referensi retriever. */
+    private const val GATE_MAX_DIFFERENCE = 14.0
 
     /** Hasil satu percobaan encoding pada satu lebar. */
     private sealed class Attempt {
@@ -75,6 +104,43 @@ object GifExporter {
 
     private class ScaledRequest(val requestWidth: Int, val requestHeight: Int)
 
+    /** Ukuran tampil sumber (rotasi diperhitungkan) + rotasi searah jarum jam yang menegakkannya. */
+    private class DisplayInfo(val width: Int, val height: Int, val rotation: Int)
+
+    /** Konteks satu ekspor; [codecUsable] dimatikan bila jalur cepat ditolak/gagal dan tak dicoba lagi pada percobaan berikutnya. */
+    private class Session(
+        val context: Context,
+        val sourceUri: Uri,
+        val retriever: MediaMetadataRetriever,
+        val params: MediaMetadataRetriever.BitmapParams,
+        val display: DisplayInfo?,
+        val startUs: Long,
+        val clipMs: Long,
+        val frameCount: Int,
+        val intervalMs: Double,
+        val outputFile: File,
+        val onProgress: (Int) -> Unit,
+        val isCancelled: () -> Boolean
+    ) {
+        @Volatile
+        var codecUsable: Boolean = display != null
+    }
+
+    private enum class PassEnd { COMPLETED, ABORTED, REJECTED }
+
+    /** Satu frame di antrean produsen -> konsumen. [pixels] null: [repeat] = sama dgn sebelumnya, selain itu hilang. */
+    private class FrameItem(val index: Int, val pixels: IntArray?, val repeat: Boolean)
+
+    /** Tinggi keluaran untuk lebar [width] pada rasio tampil sumber (dibulatkan, minimal 1); dipakai UI (label Resolusi) dan encoder. */
+    fun outputHeightFor(width: Int, displayWidth: Int, displayHeight: Int): Int {
+        if (displayWidth <= 0 || displayHeight <= 0) return width.coerceAtLeast(1)
+        return ((displayHeight.toLong() * width + displayWidth / 2) / displayWidth).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * @param quality preset kualitas ([GifQuality]).
+     * @param compressPercent null = Kompres mati; 10..100 = persen kualitas kompresi ([GifQualityProfile.of]).
+     */
     fun export(
         context: Context,
         sourceUri: Uri,
@@ -84,7 +150,9 @@ object GifExporter {
         targetWidth: Int,
         outputFile: File,
         onProgress: (Int) -> Unit,
-        isCancelled: () -> Boolean = { false }
+        isCancelled: () -> Boolean = { false },
+        quality: GifQuality = GifQuality.TINGGI,
+        compressPercent: Int? = null
     ): GifExportResult {
         if (endMs <= startMs || fps <= 0 || targetWidth <= 0) {
             return GifExportResult.Failure("Rentang waktu atau pengaturan tidak valid.")
@@ -104,15 +172,20 @@ object GifExporter {
                 }
             ) {
                 retriever.setDataSource(context, sourceUri)
-                val display = readDisplaySize(retriever)
+                val display = readDisplayInfo(retriever)
+                val session = Session(
+                    context, sourceUri, retriever,
+                    MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 },
+                    display, startMs * 1000, clipMs, frameCount, intervalMs, outputFile, onProgress, isCancelled
+                )
                 // Jangan memperbesar melebihi lebar sumber: hanya menambah ukuran file tanpa menambah detail.
-                var width = if (display != null) min(targetWidth, display.first) else targetWidth
+                var width = if (display != null) min(targetWidth, display.width) else targetWidth
+                var profile = GifQualityProfile.of(quality, compressPercent)
+                var emergencyTried = false
                 var result: GifExportResult = GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
                 for (attempt in 1..MAX_ATTEMPTS) {
                     val last = attempt == MAX_ATTEMPTS
-                    val outcome = encodeOnce(
-                        retriever, display, startMs * 1000, clipMs, frameCount, intervalMs, width, outputFile, onProgress, isCancelled, !last
-                    )
+                    val outcome = encodeOnce(session, width, profile, !last)
                     var shrinkFrom = 0L
                     when (outcome) {
                         is Attempt.Cancelled -> {
@@ -134,11 +207,17 @@ object GifExporter {
                         }
                     }
                     if (shrinkFrom == 0L) break
+                    if (!emergencyTried && !last && !profile.isAtLeastEmergency()) {
+                        // Pertahankan resolusi pilihan pengguna: coba dulu palet kecil + tanpa dither + toleransi maksimum.
+                        emergencyTried = true
+                        profile = profile.emergency()
+                        continue
+                    }
                     val smaller = shrunkWidth(width, shrinkFrom)
                     if (last || smaller >= width) {
                         runCatching { outputFile.delete() }
                         result = GifExportResult.Failure(
-                            "Ukuran GIF melebihi 13 MB walau lebar sudah diperkecil. Persingkat rentang trim atau turunkan fps/lebar."
+                            "Ukuran GIF melebihi 13 MB walau kualitas diturunkan dan lebar diperkecil. Persingkat rentang trim atau turunkan fps/resolusi."
                         )
                         break
                     }
@@ -159,100 +238,260 @@ object GifExporter {
         return max(MIN_WIDTH, bounded)
     }
 
-    /** Satu percobaan penuh pada lebar [width]: palet sampel, lalu frame demi frame ke [outputFile]. */
-    private fun encodeOnce(
-        retriever: MediaMetadataRetriever,
-        display: Pair<Int, Int>?,
-        startUs: Long,
-        clipMs: Long,
-        frameCount: Int,
-        intervalMs: Double,
-        width: Int,
-        outputFile: File,
-        onProgress: (Int) -> Unit,
-        isCancelled: () -> Boolean,
-        allowAbort: Boolean
-    ): Attempt {
-        val params = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
-        val geometry = resolveGeometry(retriever, params, startUs, width, display) ?: return Attempt.NoFrames
+    /**
+     * Satu percobaan penuh pada lebar [width]: palet sampel, lalu frame demi frame ke berkas keluaran.
+     * Produsen (decode + konversi/skala) berjalan di thread sendiri; konsumen (kuantisasi + LZW + tulis) di thread pemanggil.
+     */
+    @Suppress("TooGenericExceptionCaught") // thread produsen harus meneruskan APA PUN kegagalannya ke konsumen (dilempar ulang di sana)
+    private fun encodeOnce(session: Session, width: Int, profile: GifQualityProfile, allowAbort: Boolean): Attempt {
+        val geometry = resolveGeometry(session, width) ?: return Attempt.NoFrames
         val w = geometry.width
         val h = geometry.height
-        val pixels = IntArray(w * h)
-        val startMs = startUs / 1000
+        val frameCount = session.frameCount
 
-        // (1) Palet global dari frame sampel yang tersebar merata.
-        val histogram = GifColorHistogram()
-        val sampleCount = min(frameCount, PALETTE_SAMPLE_FRAMES)
-        val stride = max(1, (w * h) / PALETTE_SAMPLE_PIXELS) or 1
-        var sampled = 0
-        for (j in 0 until sampleCount) {
-            if (isCancelled()) return Attempt.Cancelled
-            val timeMs = startMs + ((j + 0.5) * clipMs / sampleCount).toLong()
-            val bmp = fetchFrame(retriever, timeMs * 1000, params, geometry) ?: continue
-            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
-            bmp.recycle()
-            histogram.add(pixels, w * h, stride)
-            sampled++
-            onProgress(((j + 1) * PALETTE_PROGRESS_PERCENT) / sampleCount)
-        }
-        if (sampled == 0) return Attempt.NoFrames
-        val quantizer = GifFrameQuantizer(histogram.buildPalette(PALETTE_COLORS), w, h)
-        val governor = GifSizeGovernor(frameCount, TARGET_OUTPUT_BYTES, MAX_OUTPUT_BYTES)
+        // (1) Palet global dari frame sampel yang tersebar merata (satu pass decode sekuensial; sampel pertama jadi gerbang jalur cepat).
+        val sample = samplePalette(session, geometry)
+        if (sample.cancelled) return Attempt.Cancelled
+        val histogram = sample.histogram ?: return Attempt.NoFrames
+        val quantizer = GifFrameQuantizer(histogram.buildPalette(profile.paletteColors), w, h)
+        val governor = GifSizeGovernor(
+            frameCount, TARGET_OUTPUT_BYTES, MAX_OUTPUT_BYTES, profile.minLevel, profile.startLevel
+        )
         val blank = ByteArray(1) { quantizer.transparentIndex.toByte() }
 
-        // (2) Frame demi frame -> delta -> berkas.
+        // (2) Produsen: decode/konversi frame -> antrean. Konsumen: kuantisasi delta -> berkas.
+        val queue = ArrayBlockingQueue<FrameItem>(QUEUE_CAPACITY)
+        val pool = ArrayBlockingQueue<IntArray>(POOL_SIZE)
+        repeat(POOL_SIZE) { pool.add(IntArray(w * h)) }
+        val abort = AtomicBoolean(false)
+        val producerDone = AtomicBoolean(false)
+        val producerError = AtomicReference<Throwable?>(null)
+        val targets = LongArray(frameCount) { session.startUs + (it * session.intervalMs * 1000.0).roundToLong() }
+        val provider: () -> IntArray? = {
+            var buffer: IntArray? = null
+            while (buffer == null && !abort.get()) buffer = pool.poll(POLL_MS, TimeUnit.MILLISECONDS)
+            buffer
+        }
+        val producerSink = DecodedFrameSink { index, pixels, repeat ->
+            val item = FrameItem(index, pixels, repeat)
+            var queued = false
+            while (!queued && !abort.get()) queued = queue.offer(item, POLL_MS, TimeUnit.MILLISECONDS)
+            queued
+        }
+        val producer = Thread({
+            try {
+                runPass(session, geometry, targets, { abort.get() || session.isCancelled() }, provider, producerSink, null)
+            } catch (t: Throwable) {
+                producerError.set(t)
+            } finally {
+                producerDone.set(true)
+            }
+        }, "gif-frames")
+        producer.isDaemon = true
+
+        val workers = min(MAX_WORKERS, Runtime.getRuntime().availableProcessors())
+        val executor: ExecutorService? = if (workers > 1) Executors.newFixedThreadPool(workers) else null
         var fetched = 0
         var written = 0
         var aborted: Attempt? = null
-        FileOutputStream(outputFile).buffered(WRITE_BUFFER_BYTES).use { out ->
-            val writer = GifStreamWriter(out, w, h, quantizer.writerPalette)
-            for (i in 0 until frameCount) {
-                if (isCancelled()) {
-                    aborted = Attempt.Cancelled
-                    break
+        try {
+            producer.start()
+            FileOutputStream(session.outputFile).buffered(WRITE_BUFFER_BYTES).use { out ->
+                val writer = GifStreamWriter(out, w, h, quantizer.writerPalette)
+                var exhausted = false
+                for (i in 0 until frameCount) {
+                    if (session.isCancelled()) {
+                        aborted = Attempt.Cancelled
+                        break
+                    }
+                    val delay = max(MIN_DELAY_CS, delayCentiseconds(i + 1, session.intervalMs) - delayCentiseconds(i, session.intervalMs))
+                    val before = writer.bytesWritten
+                    var item: FrameItem? = null
+                    if (!exhausted) {
+                        item = awaitItem(queue, producerDone, session.isCancelled)
+                        if (item == null) exhausted = true
+                    }
+                    var changed = false
+                    val pixels = item?.pixels
+                    if (pixels != null) {
+                        fetched++
+                        changed = quantizer.quantizeParallel(pixels, governor.toleranceWeighted(), profile.dither, executor, workers)
+                        pool.offer(pixels)
+                    } else if (item != null && item.repeat) {
+                        fetched++ // frame sumber sama dgn sebelumnya: valid, tak berubah
+                    }
+                    if (changed) {
+                        quantizer.writeRegion(writer, delay)
+                    } else {
+                        // Frame tak berubah / gagal diambil: satu piksel transparan menjaga jeda waktu tetap benar.
+                        writer.writeFrame(blank, 0, 0, 1, 1, delay, quantizer.transparentIndex)
+                    }
+                    written++
+                    val totalBytes = writer.bytesWritten
+                    governor.record(i + 1, totalBytes - before, totalBytes)
+                    session.onProgress(PALETTE_PROGRESS_PERCENT + ((i + 1) * (100 - PALETTE_PROGRESS_PERCENT)) / frameCount)
+                    if (allowAbort && governor.isHopeless(i + 1, totalBytes)) {
+                        aborted = Attempt.Overflow(governor.projectedTotalBytes(i + 1, totalBytes) ?: totalBytes)
+                        break
+                    }
                 }
-                val delay = max(MIN_DELAY_CS, delayCentiseconds(i + 1, intervalMs) - delayCentiseconds(i, intervalMs))
-                val before = writer.bytesWritten
-                val timeMs = startMs + (i * intervalMs).toLong()
-                val bmp = fetchFrame(retriever, timeMs * 1000, params, geometry)
-                var changed = false
-                if (bmp != null) {
-                    bmp.getPixels(pixels, 0, w, 0, 0, w, h)
-                    bmp.recycle()
-                    fetched++
-                    changed = quantizer.quantize(pixels, governor.toleranceWeighted())
-                }
-                if (changed) {
-                    quantizer.writeRegion(writer, delay)
-                } else {
-                    // Frame tak berubah / gagal diambil: satu piksel transparan menjaga jeda waktu tetap benar.
-                    writer.writeFrame(blank, 0, 0, 1, 1, delay, quantizer.transparentIndex)
-                }
-                written++
-                val totalBytes = writer.bytesWritten
-                governor.record(i + 1, totalBytes - before, totalBytes)
-                onProgress(PALETTE_PROGRESS_PERCENT + ((i + 1) * (100 - PALETTE_PROGRESS_PERCENT)) / frameCount)
-                if (allowAbort && governor.isHopeless(i + 1, totalBytes)) {
-                    aborted = Attempt.Overflow(governor.projectedTotalBytes(i + 1, totalBytes) ?: totalBytes)
-                    break
+                if (aborted == null) {
+                    val failure = producerError.get()
+                    if (failure != null) throw failure
+                    writer.finish()
                 }
             }
-            if (aborted == null) writer.finish()
+        } finally {
+            abort.set(true)
+            if (producer.isAlive) producer.join(JOIN_TIMEOUT_MS)
+            executor?.shutdownNow()
         }
         val abortedResult = aborted
         if (abortedResult != null) {
-            runCatching { outputFile.delete() }
+            runCatching { session.outputFile.delete() }
             return abortedResult
         }
         if (fetched == 0) return Attempt.NoFrames
-        return Attempt.Done(w, h, written, outputFile.length())
+        return Attempt.Done(w, h, written, session.outputFile.length())
+    }
+
+    /** Hasil pass sampel palet: [histogram] null = tak ada frame yang berhasil diambil. */
+    private class PaletteSample(val histogram: GifColorHistogram?, val cancelled: Boolean)
+
+    /** Pass sampel: [PALETTE_SAMPLE_FRAMES] frame merata sepanjang klip -> histogram warna. Frame pertama menguji gerbang jalur cepat. */
+    private fun samplePalette(session: Session, geometry: FrameGeometry): PaletteSample {
+        val w = geometry.width
+        val h = geometry.height
+        val sampleCount = min(session.frameCount, PALETTE_SAMPLE_FRAMES)
+        val sampleTargets = LongArray(sampleCount) {
+            session.startUs + ((it + 0.5) * session.clipMs * 1000.0 / sampleCount).roundToLong()
+        }
+        val stride = max(1, (w * h) / PALETTE_SAMPLE_PIXELS) or 1
+        val sampleBuffer = IntArray(w * h)
+        while (true) {
+            val histogram = GifColorHistogram()
+            var sampledNow = 0
+            val sampleSink = DecodedFrameSink { index, pixels, _ ->
+                if (pixels != null) {
+                    histogram.add(pixels, w * h, stride)
+                    sampledNow++
+                }
+                session.onProgress(((index + 1) * PALETTE_PROGRESS_PERCENT) / sampleCount)
+                true
+            }
+            val end = runPass(session, geometry, sampleTargets, session.isCancelled, { sampleBuffer }, sampleSink) { index, pixels ->
+                matchesReference(session, geometry, sampleTargets[index], pixels)
+            }
+            when (end) {
+                PassEnd.ABORTED -> return PaletteSample(null, true)
+                PassEnd.REJECTED -> continue // jalur cepat ditolak gerbang: ulangi pass sampel lewat jalur lama
+                PassEnd.COMPLETED -> return PaletteSample(if (sampledNow > 0) histogram else null, false)
+            }
+        }
+    }
+
+    /** Menunggu frame berikutnya dari produsen; null bila produsen selesai tanpa sisa atau dibatalkan. */
+    private fun awaitItem(queue: ArrayBlockingQueue<FrameItem>, producerDone: AtomicBoolean, isCancelled: () -> Boolean): FrameItem? {
+        while (true) {
+            val item = queue.poll(POLL_MS, TimeUnit.MILLISECONDS)
+            if (item != null) return item
+            if (producerDone.get()) return queue.poll()
+            if (isCancelled()) return null
+        }
+    }
+
+    /**
+     * Menjalankan satu pass pengambilan frame untuk [targetsUs]: lewat [VideoFrameDecoder] bila [Session.codecUsable], lalu (atau bila
+     * tak didukung / gagal di tengah jalan) lewat `MediaMetadataRetriever` untuk sisa target. [gate] (opsional) menguji frame decode
+     * sekuensial PERTAMA; false -> jalur cepat dimatikan dan pass dikembalikan sebagai [PassEnd.REJECTED].
+     */
+    private fun runPass(
+        session: Session,
+        geometry: FrameGeometry,
+        targetsUs: LongArray,
+        cancelled: () -> Boolean,
+        bufferProvider: () -> IntArray?,
+        sink: DecodedFrameSink,
+        gate: ((Int, IntArray) -> Boolean)?
+    ): PassEnd {
+        var startIndex = 0
+        if (session.codecUsable) {
+            val display = session.display
+            var rejected = false
+            var gatePending = gate != null
+            val gatedSink = DecodedFrameSink { index, pixels, repeat ->
+                if (gatePending && pixels != null && gate != null) {
+                    gatePending = false
+                    if (!gate(index, pixels)) {
+                        rejected = true
+                        return@DecodedFrameSink false
+                    }
+                }
+                sink.onFrame(index, pixels, repeat)
+            }
+            val outcome = VideoFrameDecoder.decode(
+                session.context, session.sourceUri, targetsUs, geometry.width, geometry.height,
+                display?.rotation ?: 0, cancelled, bufferProvider, gatedSink
+            )
+            when (outcome) {
+                is VideoFrameDecoder.Outcome.Completed -> return PassEnd.COMPLETED
+                is VideoFrameDecoder.Outcome.Aborted -> {
+                    if (!rejected) return PassEnd.ABORTED
+                    session.codecUsable = false
+                    CrashLogger.logCaught(
+                        session.context, "GifExporter.codecRejected",
+                        IllegalStateException("Frame decode sekuensial menyimpang dari referensi MediaMetadataRetriever; jalur lama dipakai.")
+                    )
+                    return PassEnd.REJECTED
+                }
+                is VideoFrameDecoder.Outcome.Unsupported -> {
+                    session.codecUsable = false
+                    CrashLogger.logCaught(
+                        session.context, "GifExporter.codecUnsupported", IllegalStateException(outcome.reason)
+                    )
+                    startIndex = outcome.emitted
+                }
+                is VideoFrameDecoder.Outcome.Failed -> {
+                    session.codecUsable = false
+                    CrashLogger.logCaught(session.context, "GifExporter.codecFailed", outcome.cause)
+                    startIndex = outcome.emitted
+                }
+            }
+        }
+        // Jalur lama: satu pengambilan acak per frame via MediaMetadataRetriever.
+        for (i in startIndex until targetsUs.size) {
+            if (cancelled()) return PassEnd.ABORTED
+            val bitmap = fetchFrame(session.retriever, targetsUs[i], session.params, geometry)
+            if (bitmap == null) {
+                if (!sink.onFrame(i, null, false)) return PassEnd.ABORTED
+                continue
+            }
+            val buffer = bufferProvider()
+            if (buffer == null) {
+                bitmap.recycle()
+                return PassEnd.ABORTED
+            }
+            bitmap.getPixels(buffer, 0, geometry.width, 0, 0, geometry.width, geometry.height)
+            bitmap.recycle()
+            if (!sink.onFrame(i, buffer, false)) return PassEnd.ABORTED
+        }
+        return PassEnd.COMPLETED
+    }
+
+    /** Membandingkan frame decode sekuensial [pixels] dgn frame referensi retriever pada [timeUs]; true bila cukup mirip (atau referensi tak ada). */
+    private fun matchesReference(session: Session, geometry: FrameGeometry, timeUs: Long, pixels: IntArray): Boolean {
+        val reference = fetchFrame(session.retriever, timeUs, session.params, geometry) ?: return true
+        val referencePixels = IntArray(geometry.width * geometry.height)
+        reference.getPixels(referencePixels, 0, geometry.width, 0, 0, geometry.width, geometry.height)
+        reference.recycle()
+        return FrameCompare.meanBlockDifference(pixels, referencePixels, geometry.width, geometry.height) <= GATE_MAX_DIFFERENCE
     }
 
     /** Waktu kumulatif (1/100 dtk, dibulatkan) di awal frame [index]; selisih berurutan = jeda yang rata-ratanya tepat 1000/fps. */
     private fun delayCentiseconds(index: Int, intervalMs: Double): Int = (index * intervalMs / 10.0).roundToInt()
 
-    /** Ukuran tampilan video (rotasi diperhitungkan), atau null bila metadata tak lengkap. */
-    private fun readDisplaySize(retriever: MediaMetadataRetriever): Pair<Int, Int>? {
+    /** Ukuran tampil video (rotasi diperhitungkan) + rotasi, atau null bila metadata tak lengkap. */
+    private fun readDisplayInfo(retriever: MediaMetadataRetriever): DisplayInfo? {
         val srcWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return null
         val srcHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
         val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
@@ -260,30 +499,28 @@ object GifExporter {
         val displayWidth = if (quarterTurn) srcHeight else srcWidth
         val displayHeight = if (quarterTurn) srcWidth else srcHeight
         if (displayWidth <= 0 || displayHeight <= 0) return null
-        return Pair(displayWidth, displayHeight)
+        return DisplayInfo(displayWidth, displayHeight, rotation)
     }
 
-    /** Menentukan ukuran keluaran [width] x tinggi proporsional dan cara terbaik mengambil frame pada ukuran itu. */
-    private fun resolveGeometry(
-        retriever: MediaMetadataRetriever,
-        params: MediaMetadataRetriever.BitmapParams,
-        startUs: Long,
-        width: Int,
-        display: Pair<Int, Int>?
-    ): FrameGeometry? {
+    /** Menentukan ukuran keluaran [width] x [outputHeightFor] dan cara terbaik mengambil frame pada ukuran itu (jalur retriever). */
+    private fun resolveGeometry(session: Session, width: Int): FrameGeometry? {
+        val retriever = session.retriever
+        val display = session.display
         if (display != null) {
-            val scaled = probeScaledRequest(retriever, startUs, params, width, display.first, display.second)
+            val scaled = probeScaledRequest(retriever, session.startUs, session.params, width, display.width, display.height)
             if (scaled != null) return scaled
-            val h = (display.second.toLong() * width / display.first).toInt().coerceAtLeast(1)
-            return FrameGeometry(width, h, null)
+            return FrameGeometry(width, outputHeightFor(width, display.width, display.height), null)
         }
-        val first = retriever.getFrameAtTime(startUs, MediaMetadataRetriever.OPTION_CLOSEST, params) ?: return null
-        val h = (first.height.toLong() * width / first.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+        val first = retriever.getFrameAtTime(session.startUs, MediaMetadataRetriever.OPTION_CLOSEST, session.params) ?: return null
+        val h = outputHeightFor(width, first.width, first.height)
         first.recycle()
         return FrameGeometry(width, h, null)
     }
 
-    /** Mengambil frame pada [timeUs] dengan ukuran PERSIS [FrameGeometry] (skala manual bila decoder memberi ukuran lain). */
+    /**
+     * Mengambil frame pada [timeUs] dgn ukuran PERSIS [FrameGeometry]; bila decoder memberi ukuran lain, diregangkan (stretch) ke
+     * ukuran itu (bukan di-crop/dipadding).
+     */
     private fun fetchFrame(
         retriever: MediaMetadataRetriever,
         timeUs: Long,
@@ -311,10 +548,10 @@ object GifExporter {
     }
 
     /**
-     * Geometri keluaran yang TERBUKTI lewat satu frame percobaan [MediaMetadataRetriever.getScaledFrameAtTime]: lebar
-     * [targetWidth] dengan rasio tampilan sumber; menguji urutan lebar/tinggi biasa lalu terbalik (decoder tertentu menukar
-     * keduanya). Null -> jalur decode ukuran penuh + `createScaledBitmap` (juga bila tak ada pengecilan). Tinggi keluaran
-     * diambil dari frame percobaan itu sendiri agar tak ada penskalaan ulang 1 piksel per frame.
+     * Permintaan `getScaledFrameAtTime` yang TERBUKTI lewat satu frame percobaan: lebar [targetWidth] dgn rasio tampil sumber;
+     * menguji urutan lebar/tinggi biasa lalu terbalik (decoder tertentu menukar keduanya). Null -> jalur decode ukuran penuh +
+     * `createScaledBitmap` (juga bila tak ada pengecilan). Tinggi geometri SELALU hasil [outputHeightFor] (bukan tinggi frame
+     * percobaan): selisih 1 piksel dari pembulatan decoder diregangkan di [fetchFrame] agar resolusi akhir sama persis dgn label.
      */
     private fun probeScaledRequest(
         retriever: MediaMetadataRetriever,
@@ -325,15 +562,14 @@ object GifExporter {
         displayHeight: Int
     ): FrameGeometry? {
         if (targetWidth >= displayWidth) return null
-        val targetHeight = (displayHeight.toLong() * targetWidth / displayWidth).toInt().coerceAtLeast(1)
+        val targetHeight = outputHeightFor(targetWidth, displayWidth, displayHeight)
         for ((requestWidth, requestHeight) in listOf(targetWidth to targetHeight, targetHeight to targetWidth)) {
             val probe = retriever.getScaledFrameAtTime(
                 timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestWidth, requestHeight, params
             ) ?: continue
-            val resultHeight = probe.height
-            val matches = probe.width == targetWidth && abs(resultHeight - targetHeight) <= 1
+            val matches = probe.width == targetWidth && abs(probe.height - targetHeight) <= 1
             probe.recycle()
-            if (matches) return FrameGeometry(targetWidth, resultHeight, ScaledRequest(requestWidth, requestHeight))
+            if (matches) return FrameGeometry(targetWidth, targetHeight, ScaledRequest(requestWidth, requestHeight))
         }
         return null
     }

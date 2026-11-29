@@ -2,6 +2,8 @@ package com.example.videoresizer
 
 import java.io.OutputStream
 import java.util.Arrays
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
 
 /**
  * Encoder GIF89a mandiri tanpa dependensi (juga tanpa dependensi ke berkas proyek lain: aturan ArchUnit "mandiri").
@@ -14,6 +16,7 @@ import java.util.Arrays
  * - [GifFrameQuantizer]: pemetaan piksel ke palet + dithering ordered (Bayer 4x4, pola tetap per posisi) + pengodean delta antar
  *   frame (piksel yang sudah cukup mirip dengan yang tampil diubah jadi transparan).
  * - [GifSizeGovernor]: pengendali toleransi delta agar ukuran file akhir tidak melewati anggaran.
+ * - [GifQuality] / [GifQualityProfile]: pilihan kualitas (Tinggi/Standar/Rendah) + kompres opsional -> palet, dither, lantai toleransi (Batch 115).
  *
  * LZW GIF standar: lebar kode variabel mulai (bitPalet + 1), kode clear/end, kamus 12-bit (4096 entri) lalu clear.
  */
@@ -40,6 +43,67 @@ object GifEncoder {
             writer.writeFrame(frame, 0, 0, width, height, delayCentiseconds)
         }
         writer.finish()
+    }
+}
+
+/**
+ * Pilihan kualitas GIF (Batch 115). Menentukan LANTAI toleransi delta ([minLevel], indeks [GifSizeGovernor]: makin tinggi =
+ * makin banyak piksel dianggap tak berubah = file lebih kecil, lebih banyak "ghosting"), ukuran palet, dan dithering.
+ * [GifSizeGovernor] tetap boleh MENAIKKAN toleransi di atas lantai bila anggaran ukuran menuntut; tak pernah menurunkannya di
+ * bawah lantai. TINGGI = perilaku Batch 114 (lantai 0, mulai level 3).
+ */
+enum class GifQuality(
+    val label: String,
+    val paletteColors: Int,
+    val dither: Boolean,
+    val minLevel: Int,
+    val startLevel: Int
+) {
+    TINGGI("Tinggi", 255, true, 0, 3),
+    STANDAR("Standar", 255, true, 4, 5),
+    RENDAH("Rendah", 127, false, 7, 8)
+}
+
+/**
+ * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115). Pemetaan persen kompres -> kekuatan `s = (100 - persen) / 90`
+ * (100% = tanpa kompres tambahan, 10% = paling agresif): lantai toleransi naik 0..4 level, palet dibatasi 255/127/63/31 warna
+ * (jumlah + 1 indeks transparan = pangkat dua, jadi kode LZW benar-benar lebih pendek), dithering mati bila `s >= 0,75`.
+ */
+class GifQualityProfile private constructor(
+    val paletteColors: Int,
+    val dither: Boolean,
+    val minLevel: Int,
+    val startLevel: Int
+) {
+    /** Profil darurat: dipakai SEBELUM memperkecil resolusi saat anggaran ukuran tak tercapai (palet 63, tanpa dither, toleransi maksimum). */
+    fun emergency(): GifQualityProfile =
+        GifQualityProfile(minOf(paletteColors, EMERGENCY_PALETTE), false, GifSizeGovernor.MAX_LEVEL, GifSizeGovernor.MAX_LEVEL)
+
+    /** True bila profil ini sudah sekeras (atau lebih keras dari) [emergency]; mengulang dengan profil darurat tak ada gunanya. */
+    fun isAtLeastEmergency(): Boolean =
+        paletteColors <= EMERGENCY_PALETTE && !dither && minLevel >= GifSizeGovernor.MAX_LEVEL
+
+    companion object {
+        const val MIN_COMPRESS_PERCENT = 10
+        const val MAX_COMPRESS_PERCENT = 100
+        private const val COMPRESS_EXTRA_LEVELS = 4
+        private const val EMERGENCY_PALETTE = 63
+
+        /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100. */
+        fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile {
+            val percent = compressPercent?.coerceIn(MIN_COMPRESS_PERCENT, MAX_COMPRESS_PERCENT)
+            val strength = if (percent == null) 0.0 else (MAX_COMPRESS_PERCENT - percent) / (MAX_COMPRESS_PERCENT - MIN_COMPRESS_PERCENT).toDouble()
+            val extraLevels = Math.round(strength * COMPRESS_EXTRA_LEVELS).toInt()
+            val paletteCap = when {
+                strength < 0.25 -> 255
+                strength < 0.5 -> 127
+                strength < 0.75 -> 63
+                else -> 31
+            }
+            val floor = (quality.minLevel + extraLevels).coerceAtMost(GifSizeGovernor.MAX_LEVEL)
+            val start = maxOf(quality.startLevel + extraLevels, floor).coerceAtMost(GifSizeGovernor.MAX_LEVEL)
+            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), quality.dither && strength < 0.75, floor, start)
+        }
     }
 }
 
@@ -543,8 +607,11 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
     /** Indeks transparan = jumlah warna palet; tulis ke [GifStreamWriter] sebagai indeks transparan. */
     val transparentIndex: Int = palette.size
 
-    /** Palet untuk [GifStreamWriter]: warna + satu entri pengisi di [transparentIndex]. */
-    val writerPalette: IntArray = IntArray(palette.size + 1) { if (it < palette.size) palette[it] else 0 }
+    private val writerPaletteStore = IntArray(palette.size + 1) { if (it < palette.size) palette[it] else 0 }
+
+    /** Palet untuk [GifStreamWriter]: warna + satu entri pengisi di [transparentIndex] (salinan; buffer internal tak dibagikan). */
+    val writerPalette: IntArray
+        get() = writerPaletteStore.copyOf()
 
     private val paletteR = IntArray(palette.size) { (palette[it] shr 16) and 0xFF }
     private val paletteG = IntArray(palette.size) { (palette[it] shr 8) and 0xFF }
@@ -554,6 +621,9 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
     /** Indeks yang SEDANG tampil per piksel (== [transparentIndex] = belum pernah digambar). */
     private val canvas = ByteArray(width * height) { transparentIndex.toByte() }
     private val delta = ByteArray(width * height)
+
+    /** Batas piksel berubah per pita (minX, maxX, minY, maxY) untuk [quantizeParallel]. */
+    private val bandBounds = Array(MAX_BANDS) { IntArray(4) }
 
     /** Piksel persegi panjang berubah dari panggilan [quantize] terakhir (baris demi baris, lebar [regionWidth]). */
     private val regionBuffer = ByteArray(width * height)
@@ -581,15 +651,73 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
      *        (0 = hanya indeks yang sama persis); lihat [GifSizeGovernor.toleranceWeighted].
      * @return false bila tidak ada piksel yang berubah (region tak valid); true bila ada.
      */
-    fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true): Boolean {
+    fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true): Boolean =
+        quantizeParallel(argb, toleranceWeighted, dither, null, 1)
+
+    /**
+     * Sama dengan [quantize] tetapi baris dibagi ke [bands] pita yang dikerjakan paralel oleh [executor] (Batch 115). Hasilnya
+     * IDENTIK byte demi byte dgn jalur berurutan: tiap piksel hanya membaca/menulis posisinya sendiri (dithering = pola tetap per
+     * posisi absolut, bukan difusi galat), jadi pita tak saling bergantung; persegi panjang berubah digabung dari batas tiap pita.
+     * [executor] null atau [bands] <= 1 = jalur berurutan tanpa alokasi/thread.
+     */
+    fun quantizeParallel(
+        argb: IntArray,
+        toleranceWeighted: Int,
+        dither: Boolean,
+        executor: ExecutorService?,
+        bands: Int
+    ): Boolean {
         require(argb.size >= width * height) { "argb smaller than width*height" }
+        val bandCount = if (executor == null) 1 else bands.coerceIn(1, minOf(MAX_BANDS, height))
+        if (bandCount <= 1 || executor == null) {
+            quantizeBand(argb, 0, height, toleranceWeighted, dither, bandBounds[0])
+        } else {
+            val tasks = ArrayList<Callable<Unit>>(bandCount)
+            for (b in 0 until bandCount) {
+                val y0 = height * b / bandCount
+                val y1 = height * (b + 1) / bandCount
+                val bounds = bandBounds[b]
+                tasks.add(Callable { quantizeBand(argb, y0, y1, toleranceWeighted, dither, bounds) })
+            }
+            // get() meneruskan galat pita (ExecutionException) ke pemanggil dan menjamin visibilitas tulisan pita.
+            for (f in executor.invokeAll(tasks)) f.get()
+        }
+        var minX = width
+        var maxX = -1
+        var minY = height
+        var maxY = -1
+        for (b in 0 until bandCount) {
+            val bb = bandBounds[b]
+            if (bb[BOUND_MAX_X] < 0) continue
+            if (bb[BOUND_MIN_X] < minX) minX = bb[BOUND_MIN_X]
+            if (bb[BOUND_MAX_X] > maxX) maxX = bb[BOUND_MAX_X]
+            if (bb[BOUND_MIN_Y] < minY) minY = bb[BOUND_MIN_Y]
+            if (bb[BOUND_MAX_Y] > maxY) maxY = bb[BOUND_MAX_Y]
+        }
+        if (maxX < 0) {
+            regionWidth = 0
+            regionHeight = 0
+            return false
+        }
+        regionLeft = minX
+        regionTop = minY
+        regionWidth = maxX - minX + 1
+        regionHeight = maxY - minY + 1
+        for (row in 0 until regionHeight) {
+            System.arraycopy(delta, (minY + row) * width + minX, regionBuffer, row * regionWidth, regionWidth)
+        }
+        return true
+    }
+
+    /** Memproses baris [y0, y1); batas piksel berubah ditulis ke [bounds] (minX, maxX, minY, maxY; maxX = -1 bila tak ada). */
+    private fun quantizeBand(argb: IntArray, y0: Int, y1: Int, toleranceWeighted: Int, dither: Boolean, bounds: IntArray) {
         val unset = transparentIndex
         var minX = width
         var maxX = -1
         var minY = height
         var maxY = -1
-        var i = 0
-        for (y in 0 until height) {
+        var i = y0 * width
+        for (y in y0 until y1) {
             val rowBase = (y and 3) shl 2
             for (x in 0 until width) {
                 val p = argb[i]
@@ -619,19 +747,10 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
                 i++
             }
         }
-        if (maxX < 0) {
-            regionWidth = 0
-            regionHeight = 0
-            return false
-        }
-        regionLeft = minX
-        regionTop = minY
-        regionWidth = maxX - minX + 1
-        regionHeight = maxY - minY + 1
-        for (row in 0 until regionHeight) {
-            System.arraycopy(delta, (minY + row) * width + minX, regionBuffer, row * regionWidth, regionWidth)
-        }
-        return true
+        bounds[BOUND_MIN_X] = minX
+        bounds[BOUND_MAX_X] = maxX
+        bounds[BOUND_MIN_Y] = minY
+        bounds[BOUND_MAX_Y] = maxY
     }
 
     /** Tabel warna 5-6-5 bit -> indeks palet terdekat (pusat sel), dihitung sekali. */
@@ -660,10 +779,21 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
     private companion object {
         const val LUT_SIZE = 1 shl 16
 
-        /** Matriks Bayer 4x4 dipusatkan (-7,5..+7,5) lalu diskalakan 0,7 => offset -5..+5 yang sama untuk R, G, B. */
-        val DITHER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
-            .map { Math.round((it - 7.5) * 0.7).toInt() }
-            .toIntArray()
+        /** Jumlah pita paralel maksimum untuk [quantizeParallel] (batas buffer batas pita). */
+        const val MAX_BANDS = 8
+        const val BOUND_MIN_X = 0
+        const val BOUND_MAX_X = 1
+        const val BOUND_MIN_Y = 2
+        const val BOUND_MAX_Y = 3
+
+        private val BAYER_4X4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+
+        /**
+         * Matriks Bayer 4x4 dipusatkan (-7,5..+7,5) lalu diskalakan 0,7 => offset -5..+5 yang sama untuk R, G, B.
+         * Dibangun dgn IntArray(n) { } (bukan map/toIntArray: bytecode inline-nya ditandai SpotBugs BC_BAD_CAST, run #55); `private`
+         * agar tak ada pengakses publik yang membocorkan array (MS_EXPOSE_REP, run #55).
+         */
+        private val DITHER = IntArray(BAYER_4X4.size) { Math.round((BAYER_4X4[it] - 7.5) * 0.7).toInt() }
     }
 }
 
@@ -678,10 +808,15 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
 class GifSizeGovernor(
     private val totalFrames: Int,
     private val targetBytes: Long,
-    private val hardLimitBytes: Long
+    private val hardLimitBytes: Long,
+    minLevel: Int = 0,
+    startLevel: Int = START_LEVEL
 ) {
+    /** Lantai level (Batch 115, dari [GifQualityProfile]): pengendali tak pernah menurunkan toleransi di bawahnya. */
+    private val floorLevel = minLevel.coerceIn(0, MAX_LEVEL)
+
     /** Indeks ke [TOLERANCES]; makin besar = makin longgar. */
-    var level: Int = START_LEVEL
+    var level: Int = startLevel.coerceIn(floorLevel, MAX_LEVEL)
         private set
 
     private var ema = -1.0
@@ -709,7 +844,7 @@ class GifSizeGovernor(
         if (ema > allowed * UP_RATIO && level < MAX_LEVEL) {
             level++
             cooldown = UP_COOLDOWN
-        } else if (ema < allowed * DOWN_RATIO && level > 0) {
+        } else if (ema < allowed * DOWN_RATIO && level > floorLevel) {
             level--
             cooldown = DOWN_COOLDOWN
         }

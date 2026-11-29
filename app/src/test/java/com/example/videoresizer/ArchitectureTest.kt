@@ -196,7 +196,7 @@ class ArchitectureTest {
         val ENGINE_FILES = setOf(
             "AppUpdater.kt", "CrashLogger.kt", "ExportForegroundService.kt", "FilmstripExtractor.kt",
             "GifEncoder.kt", "GifExporter.kt", "LogcatSource.kt", "PublicMovieExporter.kt", "SocialPreset.kt",
-            "VideoHistoryStore.kt", "VideoResizer.kt", "VideoResizerApp.kt",
+            "VideoFrameDecoder.kt", "VideoHistoryStore.kt", "VideoResizer.kt", "VideoResizerApp.kt",
         )
 
         /** Semua berkas proyek yang dikenal (UI + non-UI); `SourceFile` lain (mis. `LazyDsl.kt`) = hasil inline, lihat [fileOf]. */
@@ -214,6 +214,7 @@ class ArchitectureTest {
         val STANDALONE_FILES = listOf(
             "VideoResizer.kt", "VideoPickerScreen.kt", "AppUpdater.kt", "CrashLogger.kt",
             "ExportForegroundService.kt", "FilmstripExtractor.kt", "GifEncoder.kt", "LogcatSource.kt", "PublicMovieExporter.kt",
+            "VideoFrameDecoder.kt",
         )
     }
 }

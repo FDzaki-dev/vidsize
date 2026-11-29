@@ -268,6 +268,23 @@ class VideoFrameDecoderTest {
     }
 
     @Test
+    fun konversi_persegiDariPotret_seluruhFrameDiregangkan_bukanDicropAtauDipita() {
+        // Sumber potret 4x8: separuh kiri gelap (50), separuh kanan terang (200), baris atas/bawah beda (10/240 di kolom 0 & 3).
+        val planes = grayPlanes(4, 8) { x, y -> if (x < 2) 50 else 200 }
+        val out = IntArray(36)
+        YuvFrameMath.convert(planes, 0, YuvFrameMath.MEDIA_STANDARD_BT601_NTSC, true, out, 6, 6) // 1:1 stretch ke persegi 6x6
+        for (oy in 0 until 6) {
+            for (ox in 0 until 3) assertEquals("kiri ($ox,$oy)", gray(50), out[oy * 6 + ox])
+            for (ox in 3 until 6) assertEquals("kanan ($ox,$oy)", gray(200), out[oy * 6 + ox])
+        }
+        // Sumber lanskap 8x4 dgn atas gelap/bawah terang -> persegi 6x6: 3 baris gelap lalu 3 baris terang, tanpa pita.
+        val wide = grayPlanes(8, 4) { _, y -> if (y < 2) 40 else 220 }
+        val sq = IntArray(36)
+        YuvFrameMath.convert(wide, 0, YuvFrameMath.MEDIA_STANDARD_BT601_NTSC, true, sq, 6, 6)
+        for (oy in 0 until 6) for (ox in 0 until 6) assertEquals("lanskap ($ox,$oy)", gray(if (oy < 3) 40 else 220), sq[oy * 6 + ox])
+    }
+
+    @Test
     fun konversi_menolakMasukanTakValid() {
         val planes = grayPlanes(2, 2) { _, _ -> 100 }
         var failures = 0

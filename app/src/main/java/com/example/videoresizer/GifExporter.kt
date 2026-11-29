@@ -44,8 +44,9 @@ sealed class GifExportResult {
  * terlonggar tak cukup: percobaan ulang dgn profil darurat (palet kecil, tanpa dither) pada resolusi yang SAMA, baru terakhir
  * resolusi diperkecil.
  *
- * Geometri (Batch 115, "1:1 Stretch"): keluaran = seluruh frame sumber (rasio tampil, rotasi diperhitungkan) diregangkan tepat ke
- * [outputHeightFor] x lebar terpilih; tanpa crop, tanpa pita, tanpa distorsi rasio.
+ * Geometri (Batch 116, "1:1 Stretch" = rasio 1:1): keluaran PERSEGI lebar x lebar; SELURUH frame sumber (rotasi diperhitungkan)
+ * diregangkan (stretch) ke persegi itu, tanpa crop dan tanpa pita (meniru aplikasi pembanding: Resolusi "453x453"). Parameter
+ * `squareStretch = false` mempertahankan perilaku Batch 115 (rasio tampil sumber, tinggi = [outputHeightFor]).
  *
  * Jalur cepat dijaga: frame decode sekuensial pertama dibandingkan dgn frame `MediaMetadataRetriever` pada waktu yang sama
  * ([FrameCompare]); bila beda jauh, tak didukung, atau decoder gagal di tengah jalan, sisa frame diambil lewat jalur lama.
@@ -120,7 +121,8 @@ object GifExporter {
         val intervalMs: Double,
         val outputFile: File,
         val onProgress: (Int) -> Unit,
-        val isCancelled: () -> Boolean
+        val isCancelled: () -> Boolean,
+        val square: Boolean
     ) {
         @Volatile
         var codecUsable: Boolean = display != null
@@ -131,7 +133,14 @@ object GifExporter {
     /** Satu frame di antrean produsen -> konsumen. [pixels] null: [repeat] = sama dgn sebelumnya, selain itu hilang. */
     private class FrameItem(val index: Int, val pixels: IntArray?, val repeat: Boolean)
 
-    /** Tinggi keluaran untuk lebar [width] pada rasio tampil sumber (dibulatkan, minimal 1); dipakai UI (label Resolusi) dan encoder. */
+    /**
+     * Batch 116: tinggi keluaran untuk lebar [width]; [square] = "1:1 Stretch" (tinggi = lebar), selain itu rasio tampil sumber
+     * ([outputHeightFor] tiga argumen). Dipakai UI (label Resolusi) dan encoder.
+     */
+    fun outputHeightFor(width: Int, displayWidth: Int, displayHeight: Int, square: Boolean): Int =
+        if (square) width.coerceAtLeast(1) else outputHeightFor(width, displayWidth, displayHeight)
+
+    /** Tinggi keluaran untuk lebar [width] pada rasio tampil sumber (dibulatkan, minimal 1). */
     fun outputHeightFor(width: Int, displayWidth: Int, displayHeight: Int): Int {
         if (displayWidth <= 0 || displayHeight <= 0) return width.coerceAtLeast(1)
         return ((displayHeight.toLong() * width + displayWidth / 2) / displayWidth).toInt().coerceAtLeast(1)
@@ -140,6 +149,7 @@ object GifExporter {
     /**
      * @param quality preset kualitas ([GifQuality]).
      * @param compressPercent null = Kompres mati; 10..100 = persen kualitas kompresi ([GifQualityProfile.of]).
+     * @param squareStretch true (bawaan, Batch 116) = keluaran persegi lebar x lebar dgn frame diregangkan; false = rasio tampil sumber.
      */
     fun export(
         context: Context,
@@ -152,7 +162,8 @@ object GifExporter {
         onProgress: (Int) -> Unit,
         isCancelled: () -> Boolean = { false },
         quality: GifQuality = GifQuality.TINGGI,
-        compressPercent: Int? = null
+        compressPercent: Int? = null,
+        squareStretch: Boolean = true
     ): GifExportResult {
         if (endMs <= startMs || fps <= 0 || targetWidth <= 0) {
             return GifExportResult.Failure("Rentang waktu atau pengaturan tidak valid.")
@@ -176,10 +187,15 @@ object GifExporter {
                 val session = Session(
                     context, sourceUri, retriever,
                     MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 },
-                    display, startMs * 1000, clipMs, frameCount, intervalMs, outputFile, onProgress, isCancelled
+                    display, startMs * 1000, clipMs, frameCount, intervalMs, outputFile, onProgress, isCancelled, squareStretch
                 )
-                // Jangan memperbesar melebihi lebar sumber: hanya menambah ukuran file tanpa menambah detail.
-                var width = if (display != null) min(targetWidth, display.width) else targetWidth
+                // Jangan memperbesar melebihi sisi terpanjang sumber (persegi) / lebar sumber: hanya menambah ukuran tanpa detail.
+                val widthCap = when {
+                    display == null -> targetWidth
+                    squareStretch -> max(display.width, display.height)
+                    else -> display.width
+                }
+                var width = min(targetWidth, widthCap)
                 var profile = GifQualityProfile.of(quality, compressPercent)
                 var emergencyTried = false
                 var result: GifExportResult = GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
@@ -507,12 +523,13 @@ object GifExporter {
         val retriever = session.retriever
         val display = session.display
         if (display != null) {
-            val scaled = probeScaledRequest(retriever, session.startUs, session.params, width, display.width, display.height)
+            val height = outputHeightFor(width, display.width, display.height, session.square)
+            val scaled = probeScaledRequest(retriever, session.startUs, session.params, width, height, display.width, display.height)
             if (scaled != null) return scaled
-            return FrameGeometry(width, outputHeightFor(width, display.width, display.height), null)
+            return FrameGeometry(width, height, null)
         }
         val first = retriever.getFrameAtTime(session.startUs, MediaMetadataRetriever.OPTION_CLOSEST, session.params) ?: return null
-        val h = outputHeightFor(width, first.width, first.height)
+        val h = outputHeightFor(width, first.width, first.height, session.square)
         first.recycle()
         return FrameGeometry(width, h, null)
     }
@@ -548,9 +565,10 @@ object GifExporter {
     }
 
     /**
-     * Permintaan `getScaledFrameAtTime` yang TERBUKTI lewat satu frame percobaan: lebar [targetWidth] dgn rasio tampil sumber;
+     * Permintaan `getScaledFrameAtTime` yang TERBUKTI lewat satu frame percobaan: ukuran [targetWidth] x [targetHeight] (persegi pada
+     * "1:1 Stretch" -> decoder meregangkan sekaligus);
      * menguji urutan lebar/tinggi biasa lalu terbalik (decoder tertentu menukar keduanya). Null -> jalur decode ukuran penuh +
-     * `createScaledBitmap` (juga bila tak ada pengecilan). Tinggi geometri SELALU hasil [outputHeightFor] (bukan tinggi frame
+     * `createScaledBitmap` (juga bila tak ada pengecilan di kedua sumbu). Tinggi geometri SELALU [targetHeight] (bukan tinggi frame
      * percobaan): selisih 1 piksel dari pembulatan decoder diregangkan di [fetchFrame] agar resolusi akhir sama persis dgn label.
      */
     private fun probeScaledRequest(
@@ -558,11 +576,11 @@ object GifExporter {
         timeUs: Long,
         params: MediaMetadataRetriever.BitmapParams,
         targetWidth: Int,
+        targetHeight: Int,
         displayWidth: Int,
         displayHeight: Int
     ): FrameGeometry? {
-        if (targetWidth >= displayWidth) return null
-        val targetHeight = outputHeightFor(targetWidth, displayWidth, displayHeight)
+        if (targetWidth >= displayWidth && targetHeight >= displayHeight) return null
         for ((requestWidth, requestHeight) in listOf(targetWidth to targetHeight, targetHeight to targetWidth)) {
             val probe = retriever.getScaledFrameAtTime(
                 timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestWidth, requestHeight, params

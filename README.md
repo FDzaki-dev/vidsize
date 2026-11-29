@@ -64,8 +64,9 @@ but anything already published to Gallery > Movies is unaffected either way.
 
 ## Video ke GIF
 A separate screen (own top-bar icon, not part of the main resize flow):
-pick a video, trim it, choose fps, resolution (the whole frame is stretched
-1:1 to exactly the chosen width x height), quality (Tinggi / Standar / Rendah)
+pick a video, trim it, choose fps (30/25/20/15/10/5), resolution (output is a
+square N x N: the whole frame is stretched 1:1 to it — "1:1 Stretch", Batch 116),
+quality (Tinggi / Standar / Rendah)
 and an optional "Kompres" percentage (10-100%), get a GIF built from
 scratch by a dependency-free GIF89a/LZW encoder (`GifEncoder.kt`/
 `GifExporter.kt`) fed by a sequential MediaCodec frame decoder
@@ -515,6 +516,7 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 116:** koreksi "1:1 Stretch" = keluaran PERSEGI NxN (dibuktikan video aplikasi pembanding); chip FPS 25, dialog "Perhatian" (fps >= 25), dialog "Detail" hasil; 68 tes. NOT VERIFIED di HP/CI.
 - **Batch 115:** Video ke GIF: decode sekuensial MediaCodec (lebih cepat; fallback otomatis ke `MediaMetadataRetriever`), hasil 1:1 stretch ke resolusi pilihan, kualitas Tinggi/Standar/Rendah, checkbox Kompres + slider 10-100%; `VideoFrameDecoder.kt` + `VideoFrameDecoderTest.kt` baru; 67 tes. NOT VERIFIED di HP/CI (jalur MediaCodec, kecepatan, Compose).
 - **Batch 114:** Video ke GIF kualitas tinggi: 30 fps, lebar sampai 720 px, tetap <= 13 MB (streaming, palet median-cut, dithering, delta/transparan, pengendali ukuran; lebar diperkecil otomatis bila perlu); `GifEncoderTest` ditulis ulang tanpa ImageIO (run #54 merah). NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 114.
 - **Batch 113:** mesin Video ke GIF diperbaiki: lebar kode LZW `GifEncoder` naik satu kode terlalu cepat (GIF rusak/blank putih di semua penampil) dibetulkan + dikunci `GifEncoderTest` (round-trip ImageIO); kamus hash primitif, kuantisasi tabel lookup, ekstraksi frame berskala, tulis berbuffer. Kualitas warna (palet frekuensi, tanpa dithering) belum diubah. Perilaku di HP NOT VERIFIED.

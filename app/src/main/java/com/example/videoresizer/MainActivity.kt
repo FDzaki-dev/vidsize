@@ -5470,6 +5470,26 @@ private fun openGifInGallery(context: android.content.Context, uri: Uri) {
 /** Metadata sumber untuk layar GIF: durasi, ukuran mentah (untuk pratinjau) dan ukuran TAMPIL (rotasi diperhitungkan; untuk label Resolusi). */
 private data class GifSourceInfo(val durationMs: Long, val width: Int, val height: Int, val displayWidth: Int, val displayHeight: Int)
 
+/** Batch 116: isi dialog "Detail" hasil GIF (meniru panel Detail aplikasi pembanding). */
+private data class GifResultDetail(
+    val fileName: String,
+    val location: String,
+    val width: Int,
+    val height: Int,
+    val sizeBytes: Long,
+    val durationMs: Long,
+    val frames: Int
+)
+
+/** Batch 116: mm:ss.SSS (mis. 00:14.826). */
+private fun formatGifDuration(ms: Long): String {
+    val total = ms.coerceAtLeast(0L)
+    return String.format(java.util.Locale.US, "%02d:%02d.%03d", total / 60_000, (total / 1000) % 60, total % 1000)
+}
+
+/** Batch 116: FPS >= nilai ini memunculkan dialog "Perhatian" sebelum ekspor (video pembanding: peringatan muncul pada 30 FPS). */
+private const val HIGH_FPS_WARNING_THRESHOLD = 25
+
 /** Batch 115: lebar slider Resolusi dibulatkan ke kelipatan 10 px; ujung atas = ukuran asli sumber (1:1) persis. */
 private fun snapGifWidth(raw: Int, minWidth: Int, maxWidth: Int): Int {
     if (raw >= maxWidth - 4) return maxWidth
@@ -5515,6 +5535,9 @@ private fun GifScreen(
     var gifQuality by remember { mutableStateOf(GifQuality.TINGGI) }
     var compressEnabled by remember { mutableStateOf(false) }
     var compressPercent by remember { mutableFloatStateOf(70f) }
+    var showHighFpsWarning by remember { mutableStateOf(false) }
+    var resultDetail by remember { mutableStateOf<GifResultDetail?>(null) }
+    var showResultDetail by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var resultFile by remember { mutableStateOf<File?>(null) }
@@ -5621,14 +5644,15 @@ private fun GifScreen(
     // with the backstop the exporter itself enforces, rather than letting
     // the UI promise something the exporter would silently cap anyway.
     val framesTooMany = estimatedFrames > GifExporter.MAX_FRAMES
-    // Batch 115: Resolusi = slider lebar; tinggi = rasio tampil sumber (rotasi diperhitungkan), jadi hasil ekspor 1:1 dgn video: seluruh
-    // frame diregangkan tepat ke WxH (tanpa crop/pita). Ujung atas slider = ukuran asli sumber.
+    // Batch 116 ("1:1 Stretch", meniru aplikasi pembanding: Resolusi "453x453"): keluaran PERSEGI, tinggi = lebar; seluruh frame
+    // diregangkan ke persegi itu (tanpa crop/pita). Ujung atas slider = sisi terpanjang sumber (maks MAX_UI_WIDTH).
     val dispWidth = if (displayWidth > 0) displayWidth else sourceWidth
     val dispHeight = if (displayHeight > 0) displayHeight else sourceHeight
-    val maxSliderWidth = if (dispWidth > 0) minOf(dispWidth, GifExporter.MAX_UI_WIDTH) else GifExporter.MAX_UI_WIDTH
+    val longestSide = maxOf(dispWidth, dispHeight)
+    val maxSliderWidth = if (longestSide > 0) minOf(longestSide, GifExporter.MAX_UI_WIDTH) else GifExporter.MAX_UI_WIDTH
     val minSliderWidth = minOf(GifExporter.MIN_WIDTH, maxSliderWidth)
     val effectiveWidth = targetWidth.coerceIn(minSliderWidth, maxSliderWidth)
-    val effectiveHeight = GifExporter.outputHeightFor(effectiveWidth, dispWidth, dispHeight)
+    val effectiveHeight = GifExporter.outputHeightFor(effectiveWidth, dispWidth, dispHeight, true)
 
     // Same reasoning as BatchScreen's BackHandler fix (see its comment):
     // no Navigation-Compose back stack here, screens are manual state, so
@@ -5720,7 +5744,7 @@ private fun GifScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Frame rate GIF", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                     DepthChipFlow(spacing = 10.dp) {
-                        listOf(5, 10, 15, 20, 30).forEach { f ->
+                        listOf(30, 25, 20, 15, 10, 5).forEach { f ->
                             DepthChip(
                                 selected = fps == f,
                                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); fps = f },
@@ -5746,7 +5770,7 @@ private fun GifScreen(
                         enabled = maxSliderWidth > minSliderWidth
                     )
                     Text(
-                        "Seluruh frame video diregangkan 1:1 ke resolusi ini (tanpa crop/pita hitam). Ujung kanan = ukuran asli video.",
+                        "Hasil 1:1 (persegi): seluruh frame video diregangkan ke resolusi ini (tanpa crop/pita hitam). Ujung kanan = sisi terpanjang video.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5832,15 +5856,16 @@ private fun GifScreen(
                         }
                     }
                 } else {
-                    Button(
-                        onClick = {
-                            val uri = selectedUri ?: return@Button
+                    val startExport: () -> Unit = startExport@{
+                            val uri = selectedUri ?: return@startExport
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             isProcessing = true
                             progress = 0
                             message = null
                             resultFile = null
                             galleryUri = null
+                            resultDetail = null
+                            showResultDetail = false
                             val outFile = File(context.cacheDir, "gif_${UUID.randomUUID()}.gif")
                             activeJob = scope.launch {
                                 val result = withContext(Dispatchers.Default) {
@@ -5853,6 +5878,7 @@ private fun GifScreen(
                                         targetWidth = effectiveWidth,
                                         quality = gifQuality,
                                         compressPercent = if (compressEnabled) compressPercent.roundToInt() else null,
+                                        squareStretch = true,
                                         outputFile = outFile,
                                         // Batal sungguhan: Job dibatalkan -> mesin berhenti di antara frame & menghapus berkas parsial.
                                         isCancelled = { !isActive },
@@ -5876,6 +5902,15 @@ private fun GifScreen(
                                         }
                                         resultFile = outFile
                                         galleryUri = publicUri
+                                        resultDetail = GifResultDetail(
+                                            fileName = outFile.name,
+                                            location = if (publicUri != null) "Pictures/VideoResizer/" else "Cache aplikasi (tanpa salinan di Galeri)",
+                                            width = result.width,
+                                            height = result.height,
+                                            sizeBytes = result.sizeBytes,
+                                            durationMs = endMs - startMs,
+                                            frames = result.frameCount
+                                        )
                                         val sizeMb = String.format(java.util.Locale.US, "%.1f", result.sizeBytes / 1_000_000.0)
                                         val shrunkNote = if (result.width in 1 until effectiveWidth) {
                                             " Resolusi diperkecil dari ${effectiveWidth}x$effectiveHeight agar tetap di bawah 13 MB."
@@ -5929,11 +5964,29 @@ private fun GifScreen(
                                     }
                                 }
                             }
+                    }
+                    Button(
+                        onClick = {
+                            // Batch 116 (meniru aplikasi pembanding): FPS tinggi -> dialog "Perhatian" dulu, "Ok" baru memulai.
+                            if (fps >= HIGH_FPS_WARNING_THRESHOLD) showHighFpsWarning = true else startExport()
                         },
                         enabled = endMs > startMs && estimatedFrames > 0 && !framesTooMany,
                         modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Text("Buat GIF")
+                    }
+                    if (showHighFpsWarning) {
+                        AlertDialog(
+                            onDismissRequest = { showHighFpsWarning = false },
+                            title = { Text("Perhatian") },
+                            text = { Text("FPS tinggi menghasilkan GIF yang berat") },
+                            confirmButton = {
+                                TextButton(onClick = { showHighFpsWarning = false; startExport() }) { Text("Ok") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showHighFpsWarning = false }) { Text("Batal") }
+                            }
+                        )
                     }
                 }
 
@@ -5956,12 +6009,34 @@ private fun GifScreen(
                             if (savedGalleryUri != null) {
                                 OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri") }
                             }
+                            if (resultDetail != null) {
+                                OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail") }
+                            }
                         }
                     }
                 }
                 }
             }
         }
+    }
+    val detail = resultDetail
+    if (showResultDetail && detail != null) {
+        AlertDialog(
+            onDismissRequest = { showResultDetail = false },
+            title = { Text("Detail") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Nama file: ${detail.fileName}")
+                    Text("File Path: ${detail.location}")
+                    Text("Lebar: ${detail.width}")
+                    Text("Tinggi: ${detail.height}")
+                    Text("Ukuran: ${String.format(java.util.Locale.US, "%.1f", detail.sizeBytes / 1_000_000.0)} MB")
+                    Text("Durasi: ${formatGifDuration(detail.durationMs)}")
+                    Text("Jumlah bingkai: ${detail.frames}")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showResultDetail = false }) { Text("Tutup") } }
+        )
     }
     if (showVideoPicker) {
         VideoPickerScreen(

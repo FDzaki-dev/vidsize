@@ -1,46 +1,153 @@
 package com.example.videoresizer
 
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Random
-import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Batch 113 — tes PERILAKU [GifEncoder]: GIF yang dihasilkan didekode ulang oleh pembaca GIF JDK (ImageIO) dan setiap
- * piksel harus sama dengan palet+indeks masukan. JVM murni (tanpa Android). Regresi yang dikunci: lebar kode LZW naik satu
- * kode terlalu cepat (decoder membaca bit salah -> GIF rusak/blank di semua penampil), termasuk jalur kamus penuh (clear).
+ * Batch 113/114 — tes PERILAKU mesin GIF (JVM murni, tanpa Android, TANPA javax.imageio/java.awt: classpath kompilasi tes
+ * Android tidak memuatnya, penyebab CI run #54 merah). GIF yang dihasilkan didekode ulang oleh decoder GIF mini di berkas ini
+ * (LZW + disposal 1 + transparansi) dan dibandingkan piksel demi piksel. Regresi yang dikunci: lebar kode LZW naik satu kode
+ * terlalu cepat (Batch 113), jalur kamus penuh (clear), pengodean delta/sub-rect/transparan, palet median-cut, pengendali ukuran.
  */
 class GifEncoderTest {
 
-    private fun encode(width: Int, height: Int, palette: IntArray, frames: List<ByteArray>): ByteArray {
-        val out = ByteArrayOutputStream()
-        GifEncoder.encode(out, width, height, palette, frames, delayCentiseconds = 5)
-        return out.toByteArray()
+    private class Decoded(val width: Int, val height: Int, val frames: List<IntArray>, val delays: List<Int>)
+
+    /** Decoder GIF89a minimal; frame hasil = kanvas komposit (-1 = belum digambar), warna 0xRRGGBB. Galat format = AssertionError. */
+    private fun decode(bytes: ByteArray): Decoded {
+        var pos = 0
+        fun u8(): Int = bytes[pos++].toInt() and 0xFF
+        fun u16(): Int = u8() or (u8() shl 8)
+        assertEquals("GIF89a", String(bytes, 0, 6, Charsets.US_ASCII))
+        pos = 6
+        val width = u16()
+        val height = u16()
+        val packed = u8()
+        u8()
+        u8()
+        val gct = IntArray(if (packed and 0x80 != 0) 1 shl ((packed and 7) + 1) else 0)
+        for (i in gct.indices) gct[i] = (u8() shl 16) or (u8() shl 8) or u8()
+        val canvas = IntArray(width * height) { -1 }
+        val frames = ArrayList<IntArray>()
+        val delays = ArrayList<Int>()
+        var transparent = -1
+        var delay = 0
+        while (true) {
+            when (val block = u8()) {
+                0x3B -> return Decoded(width, height, frames, delays)
+                0x21 -> {
+                    val label = u8()
+                    if (label == 0xF9) {
+                        assertEquals(4, u8())
+                        val flags = u8()
+                        delay = u16()
+                        val ti = u8()
+                        transparent = if (flags and 1 != 0) ti else -1
+                        assertEquals("disposal 1", 1, (flags shr 2) and 7)
+                        assertEquals(0, u8())
+                    } else {
+                        while (true) {
+                            val n = u8()
+                            if (n == 0) break
+                            pos += n
+                        }
+                    }
+                }
+                0x2C -> {
+                    val left = u16()
+                    val top = u16()
+                    val fw = u16()
+                    val fh = u16()
+                    assertEquals("tanpa tabel warna lokal", 0, u8())
+                    val minCode = u8()
+                    val data = ByteArrayOutputStream()
+                    while (true) {
+                        val n = u8()
+                        if (n == 0) break
+                        data.write(bytes, pos, n)
+                        pos += n
+                    }
+                    val idx = lzwDecode(minCode, data.toByteArray(), fw * fh)
+                    for (y in 0 until fh) for (x in 0 until fw) {
+                        val v = idx[y * fw + x].toInt() and 0xFF
+                        if (v != transparent) canvas[(top + y) * width + left + x] = gct[v]
+                    }
+                    frames.add(canvas.copyOf())
+                    delays.add(delay)
+                }
+                else -> throw AssertionError("blok GIF tak dikenal 0x" + Integer.toHexString(block) + " @" + pos)
+            }
+        }
     }
 
-    /** Dekode semua frame lalu hitung piksel yang berbeda dari palet[indeks] masukan; gagal dekode = galat tes. */
-    private fun mismatchedPixels(bytes: ByteArray, width: Int, height: Int, palette: IntArray, frames: List<ByteArray>): Int {
-        val reader = ImageIO.getImageReadersByFormatName("gif").next()
-        try {
-            reader.input = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))
-            assertEquals("jumlah frame terdekode", frames.size, reader.getNumImages(true))
-            var mismatched = 0
-            for (f in frames.indices) {
-                val image = reader.read(f)
-                assertEquals(width, image.width)
-                assertEquals(height, image.height)
-                for (y in 0 until height) for (x in 0 until width) {
-                    val expected = palette[frames[f][y * width + x].toInt() and 0xFF] and 0xFFFFFF
-                    if ((image.getRGB(x, y) and 0xFFFFFF) != expected) mismatched++
-                }
+    private fun lzwDecode(minCode: Int, data: ByteArray, pixelCount: Int): ByteArray {
+        val clear = 1 shl minCode
+        val end = clear + 1
+        val prefix = IntArray(4096)
+        val suffix = ByteArray(4096)
+        val out = ByteArray(pixelCount)
+        var outPos = 0
+        var codeSize = minCode + 1
+        var next = end + 1
+        var old = -1
+        var bitBuf = 0
+        var bitCnt = 0
+        var p = 0
+        val stack = ByteArray(4097)
+        while (outPos < pixelCount) {
+            while (bitCnt < codeSize) {
+                if (p >= data.size) throw AssertionError("aliran LZW habis sebelum piksel penuh ($outPos/$pixelCount)")
+                bitBuf = bitBuf or ((data[p++].toInt() and 0xFF) shl bitCnt)
+                bitCnt += 8
             }
-            return mismatched
-        } finally {
-            reader.dispose()
+            val code = bitBuf and ((1 shl codeSize) - 1)
+            bitBuf = bitBuf ushr codeSize
+            bitCnt -= codeSize
+            if (code == clear) {
+                codeSize = minCode + 1
+                next = end + 1
+                old = -1
+                continue
+            }
+            if (code == end) break
+            if (old < 0) {
+                out[outPos++] = code.toByte()
+                old = code
+                continue
+            }
+            if (code > next) throw AssertionError("broken data stream: kode $code > $next (lebar kode salah)")
+            var sp = 0
+            var cur = code
+            if (code == next) {
+                stack[sp++] = firstOf(old, clear, prefix).toByte()
+                cur = old
+            }
+            while (cur >= clear) {
+                stack[sp++] = suffix[cur]
+                cur = prefix[cur]
+            }
+            stack[sp++] = cur.toByte()
+            val first = stack[sp - 1]
+            while (sp > 0 && outPos < pixelCount) out[outPos++] = stack[--sp]
+            if (next < 4096) {
+                prefix[next] = old
+                suffix[next] = first
+                next++
+                if (next == (1 shl codeSize) && codeSize < 12) codeSize++
+            }
+            old = code
         }
+        assertEquals("piksel terdekode", pixelCount, outPos)
+        return out
+    }
+
+    private fun firstOf(code: Int, clear: Int, prefix: IntArray): Int {
+        var c = code
+        while (c >= clear) c = prefix[c]
+        return c
     }
 
     private fun noisyFrames(count: Int, width: Int, height: Int, colors: Int, seed: Long): List<ByteArray> {
@@ -52,28 +159,40 @@ class GifEncoderTest {
         }
     }
 
-    @Test
-    fun roundTrip_256Warna_melewatiBatasLebarKode_dan_kamusPenuh() {
-        // 200x150 berderau = puluhan ribu kode -> melewati 9/10/11/12 bit dan beberapa kali reset kamus (clear).
-        val width = 200
-        val height = 150
-        val rnd = Random(42)
-        val palette = IntArray(256) { rnd.nextInt(1 shl 24) }
-        val frames = noisyFrames(3, width, height, 256, seed = 7)
-        val bytes = encode(width, height, palette, frames)
-        assertEquals(0, mismatchedPixels(bytes, width, height, palette, frames))
+    private fun encodeFull(width: Int, height: Int, palette: IntArray, frames: List<ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        GifEncoder.encode(out, width, height, palette, frames, delayCentiseconds = 5)
+        return out.toByteArray()
+    }
+
+    private fun mismatched(bytes: ByteArray, width: Int, height: Int, palette: IntArray, frames: List<ByteArray>): Int {
+        val gif = decode(bytes)
+        assertEquals("jumlah frame terdekode", frames.size, gif.frames.size)
+        assertEquals(width, gif.width)
+        assertEquals(height, gif.height)
+        var bad = 0
+        for (f in frames.indices) for (i in 0 until width * height) {
+            if (gif.frames[f][i] != (palette[frames[f][i].toInt() and 0xFF] and 0xFFFFFF)) bad++
+        }
+        return bad
     }
 
     @Test
-    fun roundTrip_paletKecil_4Warna_dan_2Warna() {
-        val width = 64
-        val height = 48
+    fun roundTrip_256Warna_melewatiBatasLebarKode_dan_kamusPenuh() {
+        // 200x150 berderau = puluhan ribu kode -> melewati 9/10/11/12 bit dan beberapa kali reset kamus (clear).
+        val rnd = Random(42)
+        val palette = IntArray(256) { rnd.nextInt(1 shl 24) }
+        val frames = noisyFrames(3, 200, 150, 256, seed = 7)
+        assertEquals(0, mismatched(encodeFull(200, 150, palette, frames), 200, 150, palette, frames))
+    }
+
+    @Test
+    fun roundTrip_paletKecil_2_3_4_16_warna() {
         for (colors in intArrayOf(2, 3, 4, 16)) {
             val rnd = Random(colors.toLong())
             val palette = IntArray(colors) { rnd.nextInt(1 shl 24) }
-            val frames = noisyFrames(2, width, height, colors, seed = 3)
-            val bytes = encode(width, height, palette, frames)
-            assertEquals("palet $colors warna", 0, mismatchedPixels(bytes, width, height, palette, frames))
+            val frames = noisyFrames(2, 64, 48, colors, seed = 3)
+            assertEquals("palet $colors warna", 0, mismatched(encodeFull(64, 48, palette, frames), 64, 48, palette, frames))
         }
     }
 
@@ -81,17 +200,156 @@ class GifEncoderTest {
     fun roundTrip_frameDatar_satuWarna_dan_satuPiksel() {
         val palette = intArrayOf(0x112233, 0xFFFFFF)
         val flat = listOf(ByteArray(120 * 80))
-        assertEquals(0, mismatchedPixels(encode(120, 80, palette, flat), 120, 80, palette, flat))
+        assertEquals(0, mismatched(encodeFull(120, 80, palette, flat), 120, 80, palette, flat))
         val one = listOf(byteArrayOf(1))
-        assertEquals(0, mismatchedPixels(encode(1, 1, palette, one), 1, 1, palette, one))
+        assertEquals(0, mismatched(encodeFull(1, 1, palette, one), 1, 1, palette, one))
     }
 
     @Test
     fun struktur_headerGIF89a_trailer3B_dan_ekstensiLoopNetscape() {
-        val palette = intArrayOf(0x000000, 0xFFFFFF)
-        val bytes = encode(4, 4, palette, listOf(ByteArray(16)))
+        val bytes = encodeFull(4, 4, intArrayOf(0x000000, 0xFFFFFF), listOf(ByteArray(16)))
         assertEquals("GIF89a", String(bytes, 0, 6, Charsets.US_ASCII))
         assertEquals(0x3B.toByte(), bytes.last())
         assertTrue("ekstensi NETSCAPE2.0 (loop tanpa batas) harus ada", String(bytes, Charsets.ISO_8859_1).contains("NETSCAPE2.0"))
+    }
+
+    @Test
+    fun streaming_subRect_dan_transparan_dikomposit_benar_dan_byteDihitung() {
+        val palette = intArrayOf(0xFF0000, 0x00FF00, 0x0000FF, 0x000000) // indeks 3 = transparan
+        val out = ByteArrayOutputStream()
+        val writer = GifStreamWriter(out, 6, 4, palette)
+        writer.writeFrame(ByteArray(24) { 0 }, 0, 0, 6, 4, 3) // merah penuh
+        writer.writeFrame(byteArrayOf(1, 3, 3, 2), 2, 1, 2, 2, 4, transparentIndex = 3) // hijau, transparan, transparan, biru
+        writer.finish()
+        val gif = decode(out.toByteArray())
+        assertEquals(out.size().toLong(), writer.bytesWritten)
+        assertEquals(listOf(3, 4), gif.delays)
+        val second = gif.frames[1]
+        assertEquals(0x00FF00, second[1 * 6 + 2])
+        assertEquals(0xFF0000, second[1 * 6 + 3]) // transparan -> frame lama tampak
+        assertEquals(0xFF0000, second[2 * 6 + 2])
+        assertEquals(0x0000FF, second[2 * 6 + 3])
+        assertEquals(0xFF0000, second[0])
+    }
+
+    private fun scene(width: Int, height: Int, step: Int, rnd: Random): IntArray = IntArray(width * height) { i ->
+        val x = i % width
+        val y = i / width
+        val bx = 10 + step * 3
+        val ball = (x - bx) * (x - bx) + (y - 30) * (y - 30) < 200
+        val base = if (ball) intArrayOf(230, 40, 40) else intArrayOf(40 + x, 80 + y * 2, 160 - y)
+        val n = rnd.nextInt(5) - 2
+        (0xFF shl 24) or ((base[0] + n).coerceIn(0, 255) shl 16) or ((base[1] + n).coerceIn(0, 255) shl 8) or (base[2] + n).coerceIn(0, 255)
+    }
+
+    @Test
+    fun delta_hasilDekodeSamaDenganKanvasKuantizer_dan_pikselSamaPersisTakBerubah() {
+        val width = 96
+        val height = 64
+        val rnd = Random(5)
+        val first = scene(width, height, 0, Random(1))
+        val histogram = GifColorHistogram()
+        histogram.add(first, first.size, 1)
+        val palette = histogram.buildPalette(255)
+        val quantizer = GifFrameQuantizer(palette, width, height)
+        val out = ByteArrayOutputStream()
+        val writer = GifStreamWriter(out, width, height, quantizer.writerPalette)
+        val snapshots = ArrayList<ByteArray>()
+        for (step in 0 until 6) {
+            val px = scene(width, height, step, rnd)
+            assertTrue(quantizer.quantize(px, 0))
+            quantizer.writeRegion(writer, 3)
+            snapshots.add(quantizer.copyCanvas())
+            // toleransi 0: tiap piksel = indeks target ATAU warna aslinya persis sama dgn warna kanvas lama
+            val fresh = GifFrameQuantizer(palette, width, height)
+            fresh.quantize(px, 0)
+            val target = fresh.copyCanvas()
+            var different = 0
+            for (i in px.indices) if (snapshots[step][i] != target[i]) different++
+            assertTrue("hanya piksel berwarna persis sama yang boleh dipertahankan (<2%)", different < px.size / 50)
+        }
+        writer.finish()
+        val gif = decode(out.toByteArray())
+        assertEquals(6, gif.frames.size)
+        for (f in 0 until 6) {
+            for (i in 0 until width * height) {
+                assertEquals("frame $f piksel $i", palette[snapshots[f][i].toInt() and 0xFF] and 0xFFFFFF, gif.frames[f][i])
+            }
+        }
+    }
+
+    @Test
+    fun delta_toleransiLonggar_ukuranTurun_galatTerbatas_dan_frameSamaJadiTakBerubah() {
+        val width = 96
+        val height = 64
+        val palette = GifColorHistogram().also { h -> scene(width, height, 0, Random(1)).let { h.add(it, it.size, 1) } }.buildPalette(255)
+        fun sizeWith(tolerance: Int): Int {
+            val q = GifFrameQuantizer(palette, width, height)
+            val out = ByteArrayOutputStream()
+            val writer = GifStreamWriter(out, width, height, q.writerPalette)
+            val rnd = Random(9)
+            for (step in 0 until 8) {
+                if (q.quantize(scene(width, height, step, rnd), tolerance)) q.writeRegion(writer, 3)
+            }
+            writer.finish()
+            return out.size()
+        }
+        assertTrue("toleransi longgar harus lebih kecil", sizeWith(3 * 12 * 12) < sizeWith(0))
+        val q = GifFrameQuantizer(palette, width, height)
+        val px = scene(width, height, 0, Random(2))
+        assertTrue(q.quantize(px, 0))
+        assertTrue("frame identik tidak boleh mengubah piksel apa pun", !q.quantize(px, 0))
+    }
+
+    @Test
+    fun palet_medianCut_batasJumlah_duaWarna_dan_gradasi() {
+        val two = GifColorHistogram()
+        two.add(IntArray(100) { if (it % 2 == 0) 0xFFFF0000.toInt() else 0xFF0000FF.toInt() }, 100, 1)
+        assertEquals(setOf(0xFF0000, 0x0000FF), two.buildPalette(255).toSet())
+
+        val gradient = IntArray(64 * 64) { i -> (0xFF shl 24) or (((i % 64) * 4) shl 16) or (((i / 64) * 4) shl 8) or ((i % 64 + i / 64) * 2) }
+        val histogram = GifColorHistogram()
+        histogram.add(gradient, gradient.size, 1)
+        val palette = histogram.buildPalette(64)
+        assertTrue(palette.size in 2..64)
+        val uniform = IntArray(64) { (((it shr 4) * 64 + 32) shl 16) or ((((it shr 2) and 3) * 64 + 32) shl 8) or ((it and 3) * 64 + 32) }
+        assertTrue("median-cut harus lebih baik dari grid seragam 4x4x4", meanSquaredError(gradient, palette) < meanSquaredError(gradient, uniform))
+    }
+
+    private fun meanSquaredError(pixels: IntArray, palette: IntArray): Long {
+        var total = 0L
+        for (p in pixels) {
+            var best = Int.MAX_VALUE
+            for (c in palette) {
+                val dr = ((p shr 16) and 255) - ((c shr 16) and 255)
+                val dg = ((p shr 8) and 255) - ((c shr 8) and 255)
+                val db = (p and 255) - (c and 255)
+                best = minOf(best, dr * dr + dg * dg + db * db)
+            }
+            total += best
+        }
+        return total / pixels.size
+    }
+
+    @Test
+    fun pengendaliUkuran_naikBilaBoros_turunBilaIrit_dan_hopelessDiBatas() {
+        val over = GifSizeGovernor(totalFrames = 300, targetBytes = 1_000_000L, hardLimitBytes = 1_100_000L)
+        val start = over.level
+        var bytes = 0L
+        for (f in 1..60) {
+            bytes += 20_000L // jatah ~3,3 KB/frame -> jauh boros
+            over.record(f, 20_000L, bytes)
+        }
+        assertTrue("level harus naik", over.level > start)
+        assertTrue("sudah di batas dan proyeksi jauh di atas -> hopeless", over.isHopeless(60, bytes))
+
+        val under = GifSizeGovernor(totalFrames = 300, targetBytes = 30_000_000L, hardLimitBytes = 33_000_000L)
+        bytes = 0L
+        for (f in 1..60) {
+            bytes += 2_000L
+            under.record(f, 2_000L, bytes)
+        }
+        assertEquals("anggaran longgar -> toleransi serendah mungkin", 0, under.level)
+        assertTrue(!under.isHopeless(60, bytes))
     }
 }

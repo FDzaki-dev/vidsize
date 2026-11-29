@@ -6,41 +6,74 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 sealed class GifExportResult {
-    data class Success(val outputFile: File, val frameCount: Int) : GifExportResult()
+    /** [width]/[height]/[sizeBytes] = hasil nyata (lebar bisa lebih kecil dari permintaan bila anggaran 13 MB memaksa). */
+    data class Success(
+        val outputFile: File,
+        val frameCount: Int,
+        val width: Int = 0,
+        val height: Int = 0,
+        val sizeBytes: Long = 0L
+    ) : GifExportResult()
+
     data class Failure(val reason: String) : GifExportResult()
 }
 
 /**
- * Converts a trimmed range of a source video into an animated GIF: extracts
- * frames at a fixed rate via [MediaMetadataRetriever.getFrameAtTime] (the
- * same technique [FilmstripExtractor] already uses for the trim-scrubber
- * thumbnails, just at a much higher frame count and resolution), builds one
- * shared color palette for the whole clip, then hands indexed-pixel frames
- * to [GifEncoder].
+ * Mengubah rentang video menjadi GIF animasi. Batch 114: seluruh alur STREAMING (satu frame di memori pada satu waktu),
+ * sehingga 30 fps / 500+ px tidak lagi memuat ratusan bitmap sekaligus.
  *
- * Deliberately independent of the VideoResizer/Transformer pipeline: GIF
- * isn't a video codec Transformer can target, so this reads/quantizes/
- * writes everything itself rather than bending Transformer's video-export
- * path to fit an image format it was never meant to produce.
+ * Alur: (1) ambil beberapa frame sampel merata sepanjang klip -> palet global median-cut 255 warna ([GifColorHistogram]);
+ * (2) tiap frame diambil lewat [MediaMetadataRetriever], dipetakan ke palet dengan dithering ordered dan dikodekan delta
+ * terhadap frame sebelumnya ([GifFrameQuantizer]: hanya area yang berubah ditulis, sisanya transparan), lalu langsung
+ * ditulis ke berkas ([GifStreamWriter]); (3) [GifSizeGovernor] menyesuaikan toleransi delta selama proses agar ukuran akhir
+ * tidak melewati [MAX_OUTPUT_BYTES]; bila toleransi terlonggar pun tak cukup, proses diulang dengan lebar lebih kecil.
  *
- * Call from a background dispatcher (e.g. Dispatchers.Default) — frame
- * decoding, quantization, and LZW encoding are all synchronous CPU/IO work.
+ * Sengaja terpisah dari pipeline VideoResizer/Transformer: GIF bukan codec yang bisa dituju Transformer.
+ *
+ * Panggil dari dispatcher latar (mis. Dispatchers.Default): pengambilan frame, kuantisasi, dan LZW sinkron.
  */
 object GifExporter {
 
     /**
-     * Hard ceiling on frame count so a long clip / high fps combination
-     * can't run for minutes or balloon memory use — the caller's UI is
-     * expected to estimate frame count up front and warn/disable well
-     * before hitting this, but this is the backstop.
+     * Batas atas jumlah frame (30 fps x 15 dtk): pagar pengaman waktu proses; UI memperkirakan jumlah frame lebih dulu dan
+     * menonaktifkan tombol sebelum mencapainya.
      */
-    const val MAX_FRAMES = 200
+    const val MAX_FRAMES = 450
 
-    private const val LUT_SIZE = 1 shl 15
+    /** Batas KERAS ukuran berkas GIF (13 MB desimal); hasil tak pernah dikembalikan sebagai sukses bila melebihinya. */
+    const val MAX_OUTPUT_BYTES = 13_000_000L
+
+    /** Sasaran pengendali ukuran (sedikit di bawah batas keras agar ada ruang untuk varians frame). */
+    private const val TARGET_OUTPUT_BYTES = 12_000_000L
+
     private const val WRITE_BUFFER_BYTES = 64 * 1024
+    private const val PALETTE_SAMPLE_FRAMES = 10
+    private const val PALETTE_SAMPLE_PIXELS = 60_000
+    private const val PALETTE_COLORS = 255
+    private const val PALETTE_PROGRESS_PERCENT = 10
+    private const val MAX_ATTEMPTS = 3
+    private const val MIN_WIDTH = 160
+    private const val MIN_DELAY_CS = 2
+
+    /** Hasil satu percobaan encoding pada satu lebar. */
+    private sealed class Attempt {
+        class Done(val width: Int, val height: Int, val frames: Int, val bytes: Long) : Attempt()
+        class Overflow(val projectedBytes: Long) : Attempt()
+        object Cancelled : Attempt()
+        object NoFrames : Attempt()
+    }
+
+    /** Ukuran bingkai keluaran + permintaan `getScaledFrameAtTime` (null = jalur decode penuh + skala manual). */
+    private class FrameGeometry(val width: Int, val height: Int, val request: ScaledRequest?)
+
+    private class ScaledRequest(val requestWidth: Int, val requestHeight: Int)
 
     fun export(
         context: Context,
@@ -50,264 +83,258 @@ object GifExporter {
         fps: Int,
         targetWidth: Int,
         outputFile: File,
-        onProgress: (Int) -> Unit
+        onProgress: (Int) -> Unit,
+        isCancelled: () -> Boolean = { false }
     ): GifExportResult {
         if (endMs <= startMs || fps <= 0 || targetWidth <= 0) {
             return GifExportResult.Failure("Rentang waktu atau pengaturan tidak valid.")
         }
-
         val clipMs = endMs - startMs
-        val frameInterval = 1000.0 / fps
-        val frameCount = (clipMs / frameInterval).toInt().coerceIn(1, MAX_FRAMES)
-        // Real spacing between extracted frames — matches `frameInterval`
-        // exactly unless MAX_FRAMES capped frameCount below what `fps`
-        // alone would have asked for (a very long clip / high fps
-        // combination). The UI disables the export button before this can
-        // happen in practice, but computing delayCentiseconds from this
-        // instead of the raw `fps` keeps GifExporter itself correct even
-        // if called with a frameCount-capping combination some other way.
-        val actualIntervalMs = clipMs.toDouble() / frameCount
+        val frameCount = (clipMs * fps / 1000.0).toInt().coerceIn(1, MAX_FRAMES)
+        // Jarak waktu NYATA antar frame: sama dgn 1000/fps kecuali MAX_FRAMES memotong jumlah frame.
+        val intervalMs = clipMs.toDouble() / frameCount
 
-        val bitmaps = ArrayList<Bitmap>(frameCount)
         val retriever = MediaMetadataRetriever()
         try {
-            CrashLogger.nonFatal<Unit>(
+            return CrashLogger.nonFatal<GifExportResult>(
                 onFailure = { e ->
-                    CrashLogger.logCaught(context, "GifExporter.export.readFrames", e)
-                    bitmaps.forEach { it.recycle() }
-                    return GifExportResult.Failure(e.message ?: "Gagal membaca video sumber")
+                    CrashLogger.logCaught(context, "GifExporter.export", e)
+                    runCatching { outputFile.delete() }
+                    GifExportResult.Failure(e.message ?: "Gagal membuat GIF")
                 }
             ) {
                 retriever.setDataSource(context, sourceUri)
-                val bitmapParams = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
-                val scaledRequest = probeScaledRequest(retriever, startMs * 1000, bitmapParams, targetWidth)
-                for (i in 0 until frameCount) {
-                    val timeMs = startMs + (i * actualIntervalMs).toLong()
-                    val timeUs = timeMs * 1000
-                    val frame = (
-                        if (scaledRequest != null) {
-                            retriever.getScaledFrameAtTime(
-                                timeUs, MediaMetadataRetriever.OPTION_CLOSEST, scaledRequest.first, scaledRequest.second, bitmapParams
-                            )
-                        } else {
-                            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, bitmapParams)
+                val display = readDisplaySize(retriever)
+                // Jangan memperbesar melebihi lebar sumber: hanya menambah ukuran file tanpa menambah detail.
+                var width = if (display != null) min(targetWidth, display.first) else targetWidth
+                var result: GifExportResult = GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
+                for (attempt in 1..MAX_ATTEMPTS) {
+                    val last = attempt == MAX_ATTEMPTS
+                    val outcome = encodeOnce(
+                        retriever, display, startMs * 1000, clipMs, frameCount, intervalMs, width, outputFile, onProgress, isCancelled, !last
+                    )
+                    var shrinkFrom = 0L
+                    when (outcome) {
+                        is Attempt.Cancelled -> {
+                            runCatching { outputFile.delete() }
+                            result = GifExportResult.Failure("Dibatalkan.")
                         }
-                        ) ?: continue
-                    if (frame.width <= 0 || frame.height <= 0) {
-                        frame.recycle()
-                        continue
+                        is Attempt.NoFrames -> {
+                            runCatching { outputFile.delete() }
+                            result = GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
+                        }
+                        is Attempt.Overflow -> shrinkFrom = outcome.projectedBytes
+                        is Attempt.Done -> {
+                            if (outcome.bytes <= MAX_OUTPUT_BYTES) {
+                                onProgress(100)
+                                result = GifExportResult.Success(outputFile, outcome.frames, outcome.width, outcome.height, outcome.bytes)
+                            } else {
+                                shrinkFrom = outcome.bytes
+                            }
+                        }
                     }
-                    val scale = targetWidth.toFloat() / frame.width
-                    val targetHeight = (frame.height * scale).toInt().coerceAtLeast(1)
-                    val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
-                    if (scaled !== frame) frame.recycle()
-                    bitmaps.add(scaled)
-                    // Frame extraction is roughly the first 40% of total work;
-                    // quantizing (40-90%) and LZW encoding (90-100%) make up the rest.
-                    onProgress((((i + 1) * 40) / frameCount).coerceIn(0, 40))
+                    if (shrinkFrom == 0L) break
+                    val smaller = shrunkWidth(width, shrinkFrom)
+                    if (last || smaller >= width) {
+                        runCatching { outputFile.delete() }
+                        result = GifExportResult.Failure(
+                            "Ukuran GIF melebihi 13 MB walau lebar sudah diperkecil. Persingkat rentang trim atau turunkan fps/lebar."
+                        )
+                        break
+                    }
+                    width = smaller
                 }
+                result
             }
         } finally {
             retriever.release()
         }
-
-        if (bitmaps.isEmpty()) {
-            return GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
-        }
-
-        val width = bitmaps[0].width
-        val height = bitmaps[0].height
-        // Every frame was scaled from the same targetWidth against the same
-        // source, so dimensions matching is expected — guarded anyway since
-        // a mismatched frame would corrupt the shared-dimensions GIF output.
-        val consistentBitmaps = bitmaps.filter { it.width == width && it.height == height }
-        if (consistentBitmaps.isEmpty()) {
-            bitmaps.forEach { it.recycle() }
-            return GifExportResult.Failure("Ukuran frame video tidak konsisten.")
-        }
-
-        val palette = buildPalette(consistentBitmaps)
-        // Split once, shared across every frame — quantizeFrame no longer
-        // rebuilds these three arrays per call (previously up to
-        // MAX_FRAMES=200 redundant IntArray(≤256) allocations for data
-        // that's identical every time, since the palette itself is fixed
-        // for the whole clip).
-        val paletteR = IntArray(palette.size) { (palette[it] shr 16) and 0xFF }
-        val paletteG = IntArray(palette.size) { (palette[it] shr 8) and 0xFF }
-        val paletteB = IntArray(palette.size) { palette[it] and 0xFF }
-
-        // Tabel lookup 15-bit (5-5-5) warna -> indeks palet, terisi malas dan dipakai bersama semua frame.
-        val paletteLut = ShortArray(LUT_SIZE) { -1 }
-
-        val indexedFrames = ArrayList<ByteArray>(consistentBitmaps.size)
-        for ((i, bmp) in consistentBitmaps.withIndex()) {
-            indexedFrames.add(quantizeFrame(bmp, paletteR, paletteG, paletteB, paletteLut, width, height))
-            bmp.recycle()
-            onProgress((40 + ((i + 1) * 50) / consistentBitmaps.size).coerceIn(40, 90))
-        }
-
-        val delayCentiseconds = max(2, (actualIntervalMs / 10.0).toInt())
-
-        return CrashLogger.nonFatal<GifExportResult>(
-            onFailure = { e ->
-                CrashLogger.logCaught(context, "GifExporter.export.encode", e)
-                runCatching { outputFile.delete() }
-                GifExportResult.Failure(e.message ?: "Gagal menulis file GIF")
-            }
-        ) {
-            FileOutputStream(outputFile).buffered(WRITE_BUFFER_BYTES).use { out ->
-                GifEncoder.encode(
-                    out = out,
-                    width = width,
-                    height = height,
-                    palette = palette,
-                    frames = indexedFrames,
-                    delayCentiseconds = delayCentiseconds,
-                    loopForever = true
-                )
-            }
-            onProgress(100)
-            GifExportResult.Success(outputFile, indexedFrames.size)
-        }
     }
 
-    /**
-     * Ukuran permintaan [MediaMetadataRetriever.getScaledFrameAtTime] yang terbukti menghasilkan frame selebar
-     * [targetWidth] dengan rasio tampilan sumber (rotasi diperhitungkan), atau null -> jalur lama (decode ukuran
-     * penuh + `createScaledBitmap`). Decode berskala memangkas biaya konversi warna dan memori tiap frame; satu frame
-     * percobaan memastikan decoder perangkat memakai urutan lebar/tinggi yang diharapkan (tak bisa diuji di JVM).
-     */
-    private fun probeScaledRequest(
+    /** Lebar baru (berbanding sqrt rasio ukuran) agar sasaran tercapai dengan margin; bisa tak lebih kecil bila sudah di batas bawah. */
+    private fun shrunkWidth(width: Int, observedBytes: Long): Int {
+        val ratio = TARGET_OUTPUT_BYTES.toDouble() / observedBytes.coerceAtLeast(1L)
+        val scaled = (width * sqrt(ratio) * 0.95).toInt()
+        val bounded = if (scaled >= width) (width * 0.9).toInt() else scaled
+        return max(MIN_WIDTH, bounded)
+    }
+
+    /** Satu percobaan penuh pada lebar [width]: palet sampel, lalu frame demi frame ke [outputFile]. */
+    private fun encodeOnce(
         retriever: MediaMetadataRetriever,
-        timeUs: Long,
-        params: MediaMetadataRetriever.BitmapParams,
-        targetWidth: Int
-    ): Pair<Int, Int>? {
+        display: Pair<Int, Int>?,
+        startUs: Long,
+        clipMs: Long,
+        frameCount: Int,
+        intervalMs: Double,
+        width: Int,
+        outputFile: File,
+        onProgress: (Int) -> Unit,
+        isCancelled: () -> Boolean,
+        allowAbort: Boolean
+    ): Attempt {
+        val params = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
+        val geometry = resolveGeometry(retriever, params, startUs, width, display) ?: return Attempt.NoFrames
+        val w = geometry.width
+        val h = geometry.height
+        val pixels = IntArray(w * h)
+        val startMs = startUs / 1000
+
+        // (1) Palet global dari frame sampel yang tersebar merata.
+        val histogram = GifColorHistogram()
+        val sampleCount = min(frameCount, PALETTE_SAMPLE_FRAMES)
+        val stride = max(1, (w * h) / PALETTE_SAMPLE_PIXELS) or 1
+        var sampled = 0
+        for (j in 0 until sampleCount) {
+            if (isCancelled()) return Attempt.Cancelled
+            val timeMs = startMs + ((j + 0.5) * clipMs / sampleCount).toLong()
+            val bmp = fetchFrame(retriever, timeMs * 1000, params, geometry) ?: continue
+            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+            bmp.recycle()
+            histogram.add(pixels, w * h, stride)
+            sampled++
+            onProgress(((j + 1) * PALETTE_PROGRESS_PERCENT) / sampleCount)
+        }
+        if (sampled == 0) return Attempt.NoFrames
+        val quantizer = GifFrameQuantizer(histogram.buildPalette(PALETTE_COLORS), w, h)
+        val governor = GifSizeGovernor(frameCount, TARGET_OUTPUT_BYTES, MAX_OUTPUT_BYTES)
+        val blank = ByteArray(1) { quantizer.transparentIndex.toByte() }
+
+        // (2) Frame demi frame -> delta -> berkas.
+        var fetched = 0
+        var written = 0
+        var aborted: Attempt? = null
+        FileOutputStream(outputFile).buffered(WRITE_BUFFER_BYTES).use { out ->
+            val writer = GifStreamWriter(out, w, h, quantizer.writerPalette)
+            for (i in 0 until frameCount) {
+                if (isCancelled()) {
+                    aborted = Attempt.Cancelled
+                    break
+                }
+                val delay = max(MIN_DELAY_CS, delayCentiseconds(i + 1, intervalMs) - delayCentiseconds(i, intervalMs))
+                val before = writer.bytesWritten
+                val timeMs = startMs + (i * intervalMs).toLong()
+                val bmp = fetchFrame(retriever, timeMs * 1000, params, geometry)
+                var changed = false
+                if (bmp != null) {
+                    bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+                    bmp.recycle()
+                    fetched++
+                    changed = quantizer.quantize(pixels, governor.toleranceWeighted())
+                }
+                if (changed) {
+                    quantizer.writeRegion(writer, delay)
+                } else {
+                    // Frame tak berubah / gagal diambil: satu piksel transparan menjaga jeda waktu tetap benar.
+                    writer.writeFrame(blank, 0, 0, 1, 1, delay, quantizer.transparentIndex)
+                }
+                written++
+                val totalBytes = writer.bytesWritten
+                governor.record(i + 1, totalBytes - before, totalBytes)
+                onProgress(PALETTE_PROGRESS_PERCENT + ((i + 1) * (100 - PALETTE_PROGRESS_PERCENT)) / frameCount)
+                if (allowAbort && governor.isHopeless(i + 1, totalBytes)) {
+                    aborted = Attempt.Overflow(governor.projectedTotalBytes(i + 1, totalBytes) ?: totalBytes)
+                    break
+                }
+            }
+            if (aborted == null) writer.finish()
+        }
+        val abortedResult = aborted
+        if (abortedResult != null) {
+            runCatching { outputFile.delete() }
+            return abortedResult
+        }
+        if (fetched == 0) return Attempt.NoFrames
+        return Attempt.Done(w, h, written, outputFile.length())
+    }
+
+    /** Waktu kumulatif (1/100 dtk, dibulatkan) di awal frame [index]; selisih berurutan = jeda yang rata-ratanya tepat 1000/fps. */
+    private fun delayCentiseconds(index: Int, intervalMs: Double): Int = (index * intervalMs / 10.0).roundToInt()
+
+    /** Ukuran tampilan video (rotasi diperhitungkan), atau null bila metadata tak lengkap. */
+    private fun readDisplaySize(retriever: MediaMetadataRetriever): Pair<Int, Int>? {
         val srcWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return null
         val srcHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
         val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
         val quarterTurn = rotation == 90 || rotation == 270
         val displayWidth = if (quarterTurn) srcHeight else srcWidth
         val displayHeight = if (quarterTurn) srcWidth else srcHeight
-        if (displayWidth <= 0 || displayHeight <= 0 || targetWidth >= displayWidth) return null
+        if (displayWidth <= 0 || displayHeight <= 0) return null
+        return Pair(displayWidth, displayHeight)
+    }
 
+    /** Menentukan ukuran keluaran [width] x tinggi proporsional dan cara terbaik mengambil frame pada ukuran itu. */
+    private fun resolveGeometry(
+        retriever: MediaMetadataRetriever,
+        params: MediaMetadataRetriever.BitmapParams,
+        startUs: Long,
+        width: Int,
+        display: Pair<Int, Int>?
+    ): FrameGeometry? {
+        if (display != null) {
+            val scaled = probeScaledRequest(retriever, startUs, params, width, display.first, display.second)
+            if (scaled != null) return scaled
+            val h = (display.second.toLong() * width / display.first).toInt().coerceAtLeast(1)
+            return FrameGeometry(width, h, null)
+        }
+        val first = retriever.getFrameAtTime(startUs, MediaMetadataRetriever.OPTION_CLOSEST, params) ?: return null
+        val h = (first.height.toLong() * width / first.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+        first.recycle()
+        return FrameGeometry(width, h, null)
+    }
+
+    /** Mengambil frame pada [timeUs] dengan ukuran PERSIS [FrameGeometry] (skala manual bila decoder memberi ukuran lain). */
+    private fun fetchFrame(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        params: MediaMetadataRetriever.BitmapParams,
+        geometry: FrameGeometry
+    ): Bitmap? {
+        val request = geometry.request
+        val frame = (
+            if (request != null) {
+                retriever.getScaledFrameAtTime(
+                    timeUs, MediaMetadataRetriever.OPTION_CLOSEST, request.requestWidth, request.requestHeight, params
+                )
+            } else {
+                retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, params)
+            }
+            ) ?: return null
+        if (frame.width <= 0 || frame.height <= 0) {
+            frame.recycle()
+            return null
+        }
+        if (frame.width == geometry.width && frame.height == geometry.height) return frame
+        val scaled = Bitmap.createScaledBitmap(frame, geometry.width, geometry.height, true)
+        if (scaled !== frame) frame.recycle()
+        return scaled
+    }
+
+    /**
+     * Geometri keluaran yang TERBUKTI lewat satu frame percobaan [MediaMetadataRetriever.getScaledFrameAtTime]: lebar
+     * [targetWidth] dengan rasio tampilan sumber; menguji urutan lebar/tinggi biasa lalu terbalik (decoder tertentu menukar
+     * keduanya). Null -> jalur decode ukuran penuh + `createScaledBitmap` (juga bila tak ada pengecilan). Tinggi keluaran
+     * diambil dari frame percobaan itu sendiri agar tak ada penskalaan ulang 1 piksel per frame.
+     */
+    private fun probeScaledRequest(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long,
+        params: MediaMetadataRetriever.BitmapParams,
+        targetWidth: Int,
+        displayWidth: Int,
+        displayHeight: Int
+    ): FrameGeometry? {
+        if (targetWidth >= displayWidth) return null
         val targetHeight = (displayHeight.toLong() * targetWidth / displayWidth).toInt().coerceAtLeast(1)
         for ((requestWidth, requestHeight) in listOf(targetWidth to targetHeight, targetHeight to targetWidth)) {
             val probe = retriever.getScaledFrameAtTime(
                 timeUs, MediaMetadataRetriever.OPTION_CLOSEST, requestWidth, requestHeight, params
             ) ?: continue
-            val matches = probe.width == targetWidth && kotlin.math.abs(probe.height - targetHeight) <= 1
+            val resultHeight = probe.height
+            val matches = probe.width == targetWidth && abs(resultHeight - targetHeight) <= 1
             probe.recycle()
-            if (matches) return requestWidth to requestHeight
+            if (matches) return FrameGeometry(targetWidth, resultHeight, ScaledRequest(requestWidth, requestHeight))
         }
         return null
-    }
-
-    /**
-     * Builds one shared up-to-256-color palette for the whole clip using a
-     * frequency/popularity algorithm: pixels are bucketed by their top 5
-     * bits per channel (32,768 possible buckets — coarser than full 24-bit
-     * color, close enough to group near-identical shades together), sampled
-     * with a stride rather than reading every single pixel to keep this
-     * fast, and the most frequent buckets become the palette — each
-     * expanded back out to full 8-bit RGB as that bucket's average color.
-     *
-     * This is deliberately simpler than a median-cut/NeuQuant quantizer: a
-     * first working version of GIF export favors a well-understood,
-     * easy-to-verify-by-hand algorithm over a more sophisticated one that's
-     * much harder to get exactly right without a way to locally compile and
-     * run it. Visual quality is a reasonable "GIF-typical" tradeoff, not
-     * perfect photographic color reproduction — a fine target for a future
-     * batch if it turns out to matter.
-     */
-    private fun buildPalette(bitmaps: List<Bitmap>): IntArray {
-        // bucket key -> [rSum, gSum, bSum, count]
-        val buckets = HashMap<Int, LongArray>()
-        for (bmp in bitmaps) {
-            val w = bmp.width
-            val h = bmp.height
-            val pixels = IntArray(w * h)
-            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
-            val stride = max(1, pixels.size / 4000)
-            var i = 0
-            while (i < pixels.size) {
-                val p = pixels[i]
-                val r = (p shr 16) and 0xFF
-                val g = (p shr 8) and 0xFF
-                val b = p and 0xFF
-                val bucket = ((r shr 3) shl 10) or ((g shr 3) shl 5) or (b shr 3)
-                val sums = buckets.getOrPut(bucket) { LongArray(4) }
-                // FIX (CI Batch 9 build failure): LongArray element += Int
-                // doesn't compile — Kotlin has no implicit Int->Long
-                // widening, so `sums[0] += r` fails indexed-assignment
-                // overload resolution ("No set method providing array
-                // access"). Explicit .toLong() on the RHS resolves it.
-                sums[0] += r.toLong(); sums[1] += g.toLong(); sums[2] += b.toLong(); sums[3] += 1L
-                i += stride
-            }
-        }
-
-        val top = buckets.entries.sortedByDescending { it.value[3] }.take(256)
-        if (top.isEmpty()) return intArrayOf(0x000000, 0xFFFFFF)
-
-        return IntArray(top.size) { idx ->
-            val sums = top[idx].value
-            val count = sums[3].coerceAtLeast(1)
-            val r = (sums[0] / count).toInt().coerceIn(0, 255)
-            val g = (sums[1] / count).toInt().coerceIn(0, 255)
-            val b = (sums[2] / count).toInt().coerceIn(0, 255)
-            (r shl 16) or (g shl 8) or b
-        }
-    }
-
-    /**
-     * Memetakan piksel [bmp] ke warna palet terdekat (jarak RGB kuadrat). Hasil tiap kunci warna 5-5-5 di-cache di
-     * [lut] (terisi malas oleh piksel pertama yang memakai kunci itu), sehingga pencarian 256 entri per piksel
-     * (puluhan juta operasi per frame) hanya terjadi sekali per kunci, bukan per piksel (Batch 113).
-     */
-    private fun quantizeFrame(
-        bmp: Bitmap,
-        paletteR: IntArray,
-        paletteG: IntArray,
-        paletteB: IntArray,
-        lut: ShortArray,
-        width: Int,
-        height: Int
-    ): ByteArray {
-        val pixels = IntArray(width * height)
-        bmp.getPixels(pixels, 0, width, 0, 0, width, height)
-        val result = ByteArray(pixels.size)
-
-        for (i in pixels.indices) {
-            val p = pixels[i]
-            val r = (p shr 16) and 0xFF
-            val g = (p shr 8) and 0xFF
-            val b = p and 0xFF
-            val key = ((r shr 3) shl 10) or ((g shr 3) shl 5) or (b shr 3)
-            var index = lut[key].toInt()
-            if (index < 0) {
-                index = nearestPaletteIndex(r, g, b, paletteR, paletteG, paletteB)
-                lut[key] = index.toShort()
-            }
-            result[i] = index.toByte()
-        }
-        return result
-    }
-
-    private fun nearestPaletteIndex(r: Int, g: Int, b: Int, paletteR: IntArray, paletteG: IntArray, paletteB: IntArray): Int {
-        var bestIdx = 0
-        var bestDist = Int.MAX_VALUE
-        for (j in paletteR.indices) {
-            val dr = r - paletteR[j]
-            val dg = g - paletteG[j]
-            val db = b - paletteB[j]
-            val dist = dr * dr + dg * dg + db * db
-            if (dist < bestDist) {
-                bestDist = dist
-                bestIdx = j
-                if (dist == 0) break
-            }
-        }
-        return bestIdx
     }
 }

@@ -148,6 +148,7 @@ import com.example.videoresizer.ui.theme.themeBackdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -5497,8 +5498,8 @@ private fun GifScreen(
     var sourceHeight by remember { mutableIntStateOf(0) }
     var trimRange by remember { mutableStateOf(0f..1f) }
     var filmstrip by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
-    var fps by remember { mutableIntStateOf(10) }
-    var targetWidth by remember { mutableIntStateOf(360) }
+    var fps by remember { mutableIntStateOf(30) }
+    var targetWidth by remember { mutableIntStateOf(540) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var resultFile by remember { mutableStateOf<File?>(null) }
@@ -5690,7 +5691,7 @@ private fun GifScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Frame rate GIF", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                     DepthChipFlow(spacing = 10.dp) {
-                        listOf(5, 10, 15).forEach { f ->
+                        listOf(5, 10, 15, 20, 30).forEach { f ->
                             DepthChip(
                                 selected = fps == f,
                                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); fps = f },
@@ -5703,7 +5704,7 @@ private fun GifScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Lebar GIF", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                     DepthChipFlow(spacing = 10.dp) {
-                        listOf(240, 360, 480).forEach { w ->
+                        listOf(240, 360, 480, 540, 640, 720).forEach { w ->
                             DepthChip(
                                 selected = targetWidth == w,
                                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); targetWidth = w },
@@ -5717,7 +5718,7 @@ private fun GifScreen(
                     if (framesTooMany) {
                         "Perkiraan: ~$estimatedFrames frame — terlalu banyak untuk fps/lebar ini. Persingkat rentang trim, atau turunkan fps/lebar."
                     } else {
-                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Klip lebih panjang / fps & lebar lebih besar = proses lebih lama & file lebih besar."
+                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Ukuran file dibatasi maks 13 MB: kualitas disesuaikan otomatis, dan klip panjang / gerakan banyak bisa diperkecil lebarnya. Klip 3-5 detik paling tajam di 30 fps."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -5764,6 +5765,8 @@ private fun GifScreen(
                                         fps = fps,
                                         targetWidth = targetWidth,
                                         outputFile = outFile,
+                                        // Batal sungguhan: Job dibatalkan -> mesin berhenti di antara frame & menghapus berkas parsial.
+                                        isCancelled = { !isActive },
                                         onProgress = { p ->
                                             // GifExporter.export runs entirely on
                                             // Dispatchers.Default and calls this
@@ -5784,10 +5787,18 @@ private fun GifScreen(
                                         }
                                         resultFile = outFile
                                         galleryUri = publicUri
-                                        message = if (publicUri != null) {
-                                            "Selesai. GIF tersimpan di Galeri > Pictures > VideoResizer (${result.frameCount} frame)."
+                                        val sizeMb = String.format(java.util.Locale.US, "%.1f", result.sizeBytes / 1_000_000.0)
+                                        val requestedWidth = if (sourceWidth > 0) minOf(targetWidth, sourceWidth) else targetWidth
+                                        val shrunkNote = if (result.width in 1 until requestedWidth) {
+                                            " Lebar diperkecil dari ${requestedWidth}px agar tetap di bawah 13 MB."
                                         } else {
-                                            "GIF selesai dibuat (${result.frameCount} frame), tapi gagal disalin ke galeri publik. Tetap tersedia lewat tombol Share di bawah."
+                                            ""
+                                        }
+                                        val detail = "${result.width}x${result.height}, $sizeMb MB, ${result.frameCount} frame"
+                                        message = if (publicUri != null) {
+                                            "Selesai. GIF ($detail) tersimpan di Galeri > Pictures > VideoResizer.$shrunkNote"
+                                        } else {
+                                            "GIF selesai dibuat ($detail), tapi gagal disalin ke galeri publik. Tetap tersedia lewat tombol Share di bawah.$shrunkNote"
                                         }
                                         // Studio history entry (Batch 12).
                                         // thumbnailPath deliberately points

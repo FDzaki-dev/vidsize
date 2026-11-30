@@ -376,15 +376,15 @@ class GifEncoderTest {
         check(GifQualityProfile.of(GifQuality.TINGGI, null), 255, true, 0, false, 0, "Tinggi")
         check(GifQualityProfile.of(GifQuality.STANDAR, null), 255, true, 4, false, 0, "Standar")
         check(GifQualityProfile.of(GifQuality.RENDAH, null), 127, false, 7, false, 0, "Rendah")
-        // Kompres 100% = sama dgn Kompres mati; 90% = ringan; 70% = kuat tapi tetap bersih (Batch 119); 10% = paling agresif.
+        // Kompres 100% = sama dgn Kompres mati; 90% = ringan; 70% = kuat tapi tetap bersih (Batch 119-120); 10% = paling agresif.
         check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, false, 0, "Tinggi+100")
         check(GifQualityProfile.of(GifQuality.TINGGI, 90), 255, false, 1, true, 8, "Tinggi+90")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, false, 2, true, 16, "Tinggi+70")
-        check(GifQualityProfile.of(GifQuality.STANDAR, 70), 127, false, 6, true, 16, "Standar+70")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 63, false, 7, true, 16, "Tinggi+10")
-        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 63, false, 14, true, 16, "Rendah+10")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, false, 3, true, 16, "Tinggi+70")
+        check(GifQualityProfile.of(GifQuality.STANDAR, 70), 127, false, 7, true, 16, "Standar+70")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 31, false, 9, true, 16, "Tinggi+10")
+        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 31, false, GifTolerance.MAX_LEVEL, true, 16, "Rendah+10")
         // Persen di luar rentang dijepit.
-        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 63, false, 7, true, 16, "Tinggi+5")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 31, false, 9, true, 16, "Tinggi+5")
         check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, false, 0, "Tinggi+500")
         // Makin kecil persen = level & batas lossy tak pernah turun, palet tak pernah naik, dither tak pernah menyala lagi.
         var prevLevel = -1

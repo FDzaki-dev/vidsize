@@ -64,15 +64,15 @@ enum class GifQuality(
 }
 
 /**
- * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115; dirombak Batch 118-119). Persen kompres `p` (10..100;
+ * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115; dirombak Batch 118-120). Persen kompres `p` (10..100;
  * 100 = sama dengan Kompres mati) dipetakan ke tuas lossy yang menjaga kualitas TERLIHAT (diukur: PSNR/SSIM + perbandingan
  * visual terhadap sumber), SEMUANYA ditentukan pilihan user dan TETAP selama encoding (Batch 117):
- * 1. [level] toleransi delta antar frame naik `round(0,75 x)` langkah (x = (100 - p) / 10), dijumlah dgn level kualitas;
+ * 1. [level] toleransi delta antar frame naik `round(x)` langkah (x = (100 - p) / 10), dijumlah dgn level kualitas;
  * 2. [relaxed] (selalu true bila p < 100): toleransi mengikuti tekstur lokal (area rata diperketat -> tak ada bercak/pita,
  *    area bertekstur dilonggarkan) + perubahan terisolasi yang kecil ditahan ([GifFrameQuantizer.quantize]);
  * 3. [lossyTolerance] (euclid RGB) = batas penggantian indeks pada LZW lossy `min(16, 4 + 4 x)` ([GifStreamWriter.writeFrame]);
  * 4. dithering mati bila p < 100 (pola dither membuat tiap baris unik dan LZW nyaris tak memampatkannya; bercak yang muncul
- *    tanpa dither dicegah oleh [relaxed]); palet dibatasi 255 (p >= 85) / 127 (p >= 45) / 63.
+ *    tanpa dither dicegah oleh [relaxed]); palet dibatasi 255 (p >= 85) / 127 (>= 65) / 63 (>= 35) / 31.
  * Resolusi dan FPS tak pernah disentuh Kompres: keduanya hanya berubah lewat pilihan user.
  */
 class GifQualityProfile private constructor(
@@ -91,14 +91,15 @@ class GifQualityProfile private constructor(
 
         /** Langkah persen per satuan kekuatan `x` (x = (100 - p) / 10). */
         private const val PERCENT_PER_STEP = 10.0
-        private const val EXTRA_LEVELS_PER_STEP = 0.75
+        private const val EXTRA_LEVELS_PER_STEP = 1.0
         private const val LOSSY_FIRST_STEP = 4.0
         private const val LOSSY_PER_STEP = 4.0
         private const val LOSSY_MAX = 16
 
-        /** Ambang persen (inklusif) -> batas palet; di bawah semuanya 63 (palet 127 + toleransi lebih rendah = kualitas lebih baik pada ukuran sama). */
+        /** Ambang persen (inklusif) -> batas palet; di bawah semuanya 31 (palet kecil + toleransi lebih rendah = kualitas lebih baik pada ukuran sama). */
         private const val PALETTE_255_FROM = 85
-        private const val PALETTE_127_FROM = 45
+        private const val PALETTE_127_FROM = 65
+        private const val PALETTE_63_FROM = 35
 
         /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100 (100 = tanpa kompres tambahan). */
         fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile {
@@ -112,7 +113,8 @@ class GifQualityProfile private constructor(
             val paletteCap = when {
                 percent >= PALETTE_255_FROM -> 255
                 percent >= PALETTE_127_FROM -> 127
-                else -> 63
+                percent >= PALETTE_63_FROM -> 63
+                else -> 31
             }
             val level = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL)
             return GifQualityProfile(minOf(quality.paletteColors, paletteCap), false, level, true, lossy)

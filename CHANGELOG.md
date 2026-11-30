@@ -1,5 +1,15 @@
 # Changelog
 
+## Batch 120: Kompres GIF diperkuat (kurva bergeser satu tingkat)
+
+User (setelah v119): "masih kurang terkompresi. padahal kompetitor lain bisa agak panjang durasi GIF dengan ukuran tetap ramping!!".
+
+**Perubahan (2 berkas kode, hanya konstanta + tes):** `GifQualityProfile`: tambahan level toleransi `round(x)` (sebelumnya `round(0,75x)`), palet 255/127/63/31 (ambang p >= 85/65/35). `GifEncoderTest.kt`: ekspektasi profil disesuaikan. Mesin (LZW lossy, mode relaxed) tak berubah.
+
+**Ukur (klip gerak 156 frame 440x440; Standar):** mati 5,57 MB; 90% 3,15; 80% 2,55; 70% 2,22 (-60%, 37,2 dB / SSIM 0,707); 50% 1,83; 30% 1,58; 10% 1,42 (-75%, 29,9 dB). Lantai ~1,4 MB pada klip ini: sisa ukuran = jumlah frame x piksel (tuas user). FPS separuh + Kompres 70% = 1,25 MB.
+
+**Verifikasi:** kotlinc 0 galat; 28 tes lulus; detekt 0. NOT VERIFIED: Gradle/Compose, SpotBugs, lintDebug, ArchUnit, video asli di HP.
+
 ## Batch 119: Kompres GIF yang mengecilkan ukuran DAN menjaga kualitas terlihat (LZW lossy + toleransi mengikuti tekstur)
 
 User (setelah v118): "belum cukup terkompresi dan kualitas terjaga disaat bersamaan!!". Perbandingan visual terhadap sumber menunjukkan Kompres v118 merusak gambar (posterisasi + garis horizontal karena pemakaian ulang warna kiri + toleransi tinggi).

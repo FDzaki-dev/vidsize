@@ -331,80 +331,48 @@ class GifEncoderTest {
         return total / pixels.size
     }
 
-    @Test
-    fun pengendaliUkuran_naikBilaBoros_turunBilaIrit_dan_hopelessDiBatas() {
-        val over = GifSizeGovernor(totalFrames = 300, targetBytes = 1_000_000L, hardLimitBytes = 1_100_000L)
-        val start = over.level
-        var bytes = 0L
-        for (f in 1..60) {
-            bytes += 20_000L // jatah ~3,3 KB/frame -> jauh boros
-            over.record(f, 20_000L, bytes)
-        }
-        assertTrue("level harus naik", over.level > start)
-        assertTrue("sudah di batas dan proyeksi jauh di atas -> hopeless", over.isHopeless(60, bytes))
-
-        val under = GifSizeGovernor(totalFrames = 300, targetBytes = 30_000_000L, hardLimitBytes = 33_000_000L)
-        bytes = 0L
-        for (f in 1..60) {
-            bytes += 2_000L
-            under.record(f, 2_000L, bytes)
-        }
-        assertEquals("anggaran longgar -> toleransi serendah mungkin", 0, under.level)
-        assertTrue(!under.isHopeless(60, bytes))
-    }
-
-    // ---- Batch 115: kualitas Tinggi/Standar/Rendah, Kompres, lantai governor, kuantisasi paralel ----
+    // ---- Batch 115/117: kualitas Tinggi/Standar/Rendah (level TETAP), Kompres, kuantisasi paralel ----
 
     @Test
-    fun profilKualitas_presetKompres_dan_profilDarurat_dipetakanBenar() {
-        fun check(p: GifQualityProfile, colors: Int, dither: Boolean, floor: Int, start: Int, label: String) {
+    fun profilKualitas_presetKompres_dipetakanBenar_levelTetap() {
+        fun check(p: GifQualityProfile, colors: Int, dither: Boolean, level: Int, label: String) {
             assertEquals("$label palet", colors, p.paletteColors)
             assertEquals("$label dither", dither, p.dither)
-            assertEquals("$label lantai", floor, p.minLevel)
-            assertEquals("$label mulai", start, p.startLevel)
+            assertEquals("$label level", level, p.level)
         }
-        check(GifQualityProfile.of(GifQuality.TINGGI, null), 255, true, 0, 3, "Tinggi")
-        check(GifQualityProfile.of(GifQuality.STANDAR, null), 255, true, 4, 5, "Standar")
-        check(GifQualityProfile.of(GifQuality.RENDAH, null), 127, false, 7, 8, "Rendah")
+        check(GifQualityProfile.of(GifQuality.TINGGI, null), 255, true, 0, "Tinggi")
+        check(GifQualityProfile.of(GifQuality.STANDAR, null), 255, true, 4, "Standar")
+        check(GifQualityProfile.of(GifQuality.RENDAH, null), 127, false, 7, "Rendah")
         // Kompres 100% = tanpa kompres tambahan; 70% = ringan; 10% = paling agresif.
-        check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, 3, "Tinggi+100")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, true, 1, 4, "Tinggi+70")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 31, false, 4, 7, "Tinggi+10")
-        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 31, false, GifSizeGovernor.MAX_LEVEL, GifSizeGovernor.MAX_LEVEL, "Rendah+10")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, "Tinggi+100")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, true, 1, "Tinggi+70")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 31, false, 4, "Tinggi+10")
+        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 31, false, GifTolerance.MAX_LEVEL, "Rendah+10")
         // Persen di luar rentang dijepit.
-        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 31, false, 4, 7, "Tinggi+5")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, 3, "Tinggi+500")
-        // Makin kecil persen = lantai tak pernah turun, palet tak pernah naik.
-        var prevFloor = -1
+        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 31, false, 4, "Tinggi+5")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, "Tinggi+500")
+        // Makin kecil persen = level tak pernah turun, palet tak pernah naik.
+        var prevLevel = -1
         var prevColors = Int.MAX_VALUE
         for (percent in 100 downTo 10 step 5) {
             val p = GifQualityProfile.of(GifQuality.STANDAR, percent)
-            assertTrue("lantai monoton", p.minLevel >= prevFloor)
+            assertTrue("level monoton", p.level >= prevLevel)
             assertTrue("palet monoton", p.paletteColors <= prevColors)
-            assertTrue("mulai >= lantai", p.startLevel >= p.minLevel)
-            prevFloor = p.minLevel
+            prevLevel = p.level
             prevColors = p.paletteColors
         }
-        val emergency = GifQualityProfile.of(GifQuality.TINGGI, null).emergency()
-        check(emergency, 63, false, GifSizeGovernor.MAX_LEVEL, GifSizeGovernor.MAX_LEVEL, "darurat")
-        assertTrue(emergency.isAtLeastEmergency())
-        assertTrue(!GifQualityProfile.of(GifQuality.TINGGI, null).isAtLeastEmergency())
-        assertTrue(GifQualityProfile.of(GifQuality.RENDAH, 10).isAtLeastEmergency())
+        // Tinggi paling halus, Rendah paling kasar (urutan pilihan user dihormati).
+        assertTrue(GifQuality.TINGGI.level < GifQuality.STANDAR.level && GifQuality.STANDAR.level < GifQuality.RENDAH.level)
     }
 
     @Test
-    fun pengendaliUkuran_lantaiLevel_takPernahTurunDiBawahLantai_dan_mulaiDijepit() {
-        val governor = GifSizeGovernor(
-            totalFrames = 300, targetBytes = 30_000_000L, hardLimitBytes = 33_000_000L, minLevel = 5, startLevel = 0
-        )
-        assertEquals("mulai dijepit ke lantai", 5, governor.level)
-        var bytes = 0L
-        for (f in 1..60) {
-            bytes += 2_000L // sangat irit -> tanpa lantai level akan turun ke 0
-            governor.record(f, 2_000L, bytes)
-            assertTrue("level tak boleh di bawah lantai", governor.level >= 5)
-        }
-        assertEquals(5, governor.level)
+    fun toleransi_tabelNaikMonoton_dan_levelDijepit() {
+        assertEquals(3 * 2 * 2, GifTolerance.weighted(0))
+        assertEquals(3 * 34 * 34, GifTolerance.weighted(GifTolerance.MAX_LEVEL))
+        for (level in 1..GifTolerance.MAX_LEVEL) assertTrue("naik @$level", GifTolerance.weighted(level) > GifTolerance.weighted(level - 1))
+        assertEquals(GifTolerance.weighted(0), GifTolerance.weighted(-5))
+        assertEquals(GifTolerance.weighted(GifTolerance.MAX_LEVEL), GifTolerance.weighted(99))
+        assertEquals(GifTolerance.LEVEL_COUNT - 1, GifTolerance.MAX_LEVEL)
     }
 
     @Test

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandMore
@@ -878,10 +879,17 @@ private fun VideoResizerApp(
  * Batch 102: [scrollState] (bila diberikan) membuat seretan vertikal di header ikut menggulir halaman. `reverseDirection = true`
  * WAJIB: `scrollable` mentah memakai delta jari apa adanya, padahal `ScrollState` memakai posisi gulir (kebalikannya), sama
  * seperti yang dipasang `verticalScroll` secara internal; tanpa itu gulir di header berlawanan arah dgn isi halaman.
+ * Batch 117: [actions] (bawaan kosong) = slot aksi kanan header (dipakai tombol centang Video ke GIF).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ToolTopBar(title: String, onBack: () -> Unit, backDescription: String = "Kembali", scrollState: ScrollState? = null) {
+private fun ToolTopBar(
+    title: String,
+    onBack: () -> Unit,
+    backDescription: String = "Kembali",
+    scrollState: ScrollState? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
     val haptic = LocalHapticFeedback.current
     TopAppBar(
         modifier = if (scrollState != null) Modifier.scrollable(scrollState, Orientation.Vertical, reverseDirection = true) else Modifier,
@@ -903,6 +911,7 @@ private fun ToolTopBar(title: String, onBack: () -> Unit, backDescription: Strin
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backDescription)
             }
         },
+        actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
             titleContentColor = MaterialTheme.colorScheme.onBackground,
@@ -3417,7 +3426,8 @@ private fun VideoEditorPreview(
     trimRange: ClosedFloatingPointRange<Float>,
     isForeground: Boolean,
     onTrimRangeChange: (ClosedFloatingPointRange<Float>) -> Unit,
-    onPickDifferent: () -> Unit
+    onPickDifferent: () -> Unit,
+    belowPreview: (@Composable () -> Unit)? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -3634,6 +3644,9 @@ private fun VideoEditorPreview(
                     }
                 }
             }
+
+            // Batch 117: slot opsional di antara pratinjau dan baris waktu (Video ke GIF menaruh chip FPS di sini seperti pembanding).
+            belowPreview?.invoke()
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -5481,6 +5494,25 @@ private data class GifResultDetail(
     val frames: Int
 )
 
+/** Batch 117: baris radio (lingkaran + label) ala panel Simpan aplikasi pembanding; seluruh baris bisa diketuk. */
+@Composable
+private fun SaveRadioRow(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier = modifier
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            label,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f)
+        )
+    }
+}
+
 /** Batch 116: mm:ss.SSS (mis. 00:14.826). */
 private fun formatGifDuration(ms: Long): String {
     val total = ms.coerceAtLeast(0L)
@@ -5536,6 +5568,7 @@ private fun GifScreen(
     var compressEnabled by remember { mutableStateOf(false) }
     var compressPercent by remember { mutableFloatStateOf(70f) }
     var showHighFpsWarning by remember { mutableStateOf(false) }
+    var showSaveSheet by remember { mutableStateOf(false) }
     var resultDetail by remember { mutableStateOf<GifResultDetail?>(null) }
     var showResultDetail by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
@@ -5703,7 +5736,24 @@ private fun GifScreen(
             ToolTopBar(
                 title = "Video ke GIF",
                 onBack = { if (isProcessing) showExitWhileProcessingConfirm = true else onBack() },
-                scrollState = gifScrollState
+                scrollState = gifScrollState,
+                // Batch 117 (meniru pembanding): centang di kanan atas = lanjut ke Simpan (FPS tinggi -> dialog Perhatian dulu).
+                actions = {
+                    if (selectedUri != null && durationMs > 0 && !isProcessing) {
+                        DepthIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (endMs > startMs && estimatedFrames > 0 && !framesTooMany) {
+                                    if (fps >= HIGH_FPS_WARNING_THRESHOLD) showHighFpsWarning = true else showSaveSheet = true
+                                }
+                            },
+                            size = 42.dp,
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.Check, contentDescription = "Lanjut ke Simpan")
+                        }
+                    }
+                }
             )
         },
         containerColor = Color.Transparent
@@ -5738,121 +5788,61 @@ private fun GifScreen(
                     onTrimRangeChange = { trimRange = it },
                     onPickDifferent = {
                         showVideoPicker = true
+                    },
+                    // Batch 117 (meniru pembanding): satu baris chip "30 FPS ... 5 FPS" TEPAT di bawah pratinjau, bisa digeser.
+                    belowPreview = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            listOf(30, 25, 20, 15, 10, 5).forEach { f ->
+                                DepthChip(
+                                    selected = fps == f,
+                                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); fps = f },
+                                    label = { Text("$f FPS") }
+                                )
+                            }
+                        }
                     }
                 )
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Frame rate GIF", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                    DepthChipFlow(spacing = 10.dp) {
-                        listOf(30, 25, 20, 15, 10, 5).forEach { f ->
-                            DepthChip(
-                                selected = fps == f,
-                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); fps = f },
-                                label = { Text("$f fps") }
-                            )
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Resolusi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                        Text("${effectiveWidth}x$effectiveHeight", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                    }
-                    DepthSlider(
-                        value = effectiveWidth.toFloat(),
-                        onValueChange = { raw -> targetWidth = snapGifWidth(raw.roundToInt(), minSliderWidth, maxSliderWidth) },
-                        valueRange = minSliderWidth.toFloat()..maxSliderWidth.toFloat(),
-                        enabled = maxSliderWidth > minSliderWidth
-                    )
-                    Text(
-                        "Hasil 1:1 (persegi): seluruh frame video diregangkan ke resolusi ini (tanpa crop/pita hitam). Ujung kanan = sisi terpanjang video.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Kualitas", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                    DepthChipFlow(spacing = 10.dp) {
-                        listOf(GifQuality.TINGGI, GifQuality.STANDAR, GifQuality.RENDAH).forEach { q ->
-                            DepthChip(
-                                selected = gifQuality == q,
-                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); gifQuality = q },
-                                label = { Text(q.label) }
-                            )
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = compressEnabled,
-                                role = Role.Checkbox,
-                                onValueChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); compressEnabled = it }
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(checked = compressEnabled, onCheckedChange = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Kompres", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
-                    }
-                    Text(
-                        "Ukuran file GIF dan kualitas berkurang",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (compressEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Kualitas kompresi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (compressEnabled) 1f else 0.5f))
-                        Text("${compressPercent.roundToInt()}%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (compressEnabled) 1f else 0.5f))
-                    }
-                    DepthSlider(
-                        value = compressPercent,
-                        onValueChange = { compressPercent = it },
-                        valueRange = GifQualityProfile.MIN_COMPRESS_PERCENT.toFloat()..GifQualityProfile.MAX_COMPRESS_PERCENT.toFloat(),
-                        enabled = compressEnabled
-                    )
-                }
 
                 Text(
                     if (framesTooMany) {
                         "Perkiraan: ~$estimatedFrames frame — terlalu banyak untuk fps ini. Persingkat rentang trim, atau turunkan fps."
                     } else {
-                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Ukuran file dibatasi maks 13 MB: kualitas disesuaikan otomatis dan resolusi pilihan dipertahankan; resolusi baru diperkecil bila klip terlalu panjang / bergerak banyak. Klip 3-5 detik paling tajam di 30 fps."
+                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Ketuk centang (kanan atas) untuk memilih resolusi, kualitas dan Kompres. Kualitas dan resolusi pilihan Anda tidak diturunkan otomatis; ukuran di atas 13 MB hanya diberi peringatan."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (isProcessing) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DepthProgressBar(
-                            progress = { progress / 100f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Membuat GIF… $progress%", color = MaterialTheme.colorScheme.onBackground)
-                            OutlinedButton(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                activeJob?.cancel()
-                                isProcessing = false
-                                message = "Dibatalkan."
-                            }) { Text("Batalkan") }
+                    // Batch 117 (meniru pembanding): dialog "Memproses..." = bar, persen di kiri, "Batal" di kanan.
+                    Dialog(
+                        onDismissRequest = { showExitWhileProcessingConfirm = true },
+                        properties = DialogProperties(dismissOnClickOutside = false)
+                    ) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp) {
+                            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Memproses...", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                DepthProgressBar(
+                                    progress = { progress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("$progress%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                    TextButton(onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        activeJob?.cancel()
+                                        isProcessing = false
+                                        message = "Dibatalkan."
+                                    }) { Text("Batal") }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -5912,8 +5902,9 @@ private fun GifScreen(
                                             frames = result.frameCount
                                         )
                                         val sizeMb = String.format(java.util.Locale.US, "%.1f", result.sizeBytes / 1_000_000.0)
-                                        val shrunkNote = if (result.width in 1 until effectiveWidth) {
-                                            " Resolusi diperkecil dari ${effectiveWidth}x$effectiveHeight agar tetap di bawah 13 MB."
+                                        // Batch 117: ukuran > 13 MB = peringatan biasa; kualitas/resolusi tak pernah diturunkan otomatis.
+                                        val shrunkNote = if (result.exceedsSizeWarning) {
+                                            " Peringatan: ukuran $sizeMb MB melebihi 13 MB; kualitas dan resolusi tidak diturunkan otomatis (turunkan resolusi/FPS atau aktifkan Kompres bila perlu)."
                                         } else {
                                             ""
                                         }
@@ -5967,13 +5958,13 @@ private fun GifScreen(
                     }
                     Button(
                         onClick = {
-                            // Batch 116 (meniru aplikasi pembanding): FPS tinggi -> dialog "Perhatian" dulu, "Ok" baru memulai.
-                            if (fps >= HIGH_FPS_WARNING_THRESHOLD) showHighFpsWarning = true else startExport()
+                            // Batch 117: sama dgn centang kanan atas: FPS tinggi -> dialog "Perhatian" dulu, lalu panel Simpan.
+                            if (fps >= HIGH_FPS_WARNING_THRESHOLD) showHighFpsWarning = true else showSaveSheet = true
                         },
                         enabled = endMs > startMs && estimatedFrames > 0 && !framesTooMany,
                         modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
-                        Text("Buat GIF")
+                        Text("Simpan GIF")
                     }
                     if (showHighFpsWarning) {
                         AlertDialog(
@@ -5981,12 +5972,112 @@ private fun GifScreen(
                             title = { Text("Perhatian") },
                             text = { Text("FPS tinggi menghasilkan GIF yang berat") },
                             confirmButton = {
-                                TextButton(onClick = { showHighFpsWarning = false; startExport() }) { Text("Ok") }
+                                TextButton(onClick = { showHighFpsWarning = false; showSaveSheet = true }) { Text("Ok") }
                             },
                             dismissButton = {
                                 TextButton(onClick = { showHighFpsWarning = false }) { Text("Batal") }
                             }
                         )
+                    }
+                    if (showSaveSheet) {
+                        // Batch 117 (meniru pembanding): panel Simpan dari bawah = Simpan(GIF/MP4) -> Resolusi NxN -> Kualitas (radio
+                        // bertumpuk) -> Kompres (+ catatan) -> Batal | Oke. MP4 dimatikan (belum ada).
+                        ModalBottomSheet(
+                            onDismissRequest = { showSaveSheet = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Simpan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    SaveRadioRow("GIF", selected = true, enabled = true, modifier = Modifier.weight(1f), onClick = {})
+                                    SaveRadioRow("MP4", selected = false, enabled = false, modifier = Modifier.weight(1f), onClick = {})
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Resolusi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("${effectiveWidth}x$effectiveHeight", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                }
+                                DepthSlider(
+                                    value = effectiveWidth.toFloat(),
+                                    onValueChange = { raw -> targetWidth = snapGifWidth(raw.roundToInt(), minSliderWidth, maxSliderWidth) },
+                                    valueRange = minSliderWidth.toFloat()..maxSliderWidth.toFloat(),
+                                    enabled = maxSliderWidth > minSliderWidth
+                                )
+                                Text(
+                                    "Persegi 1:1: seluruh frame diregangkan ke resolusi ini. Ujung kanan = sisi terpanjang video.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text("Kualitas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                listOf(GifQuality.TINGGI, GifQuality.STANDAR, GifQuality.RENDAH).forEach { q ->
+                                    SaveRadioRow(
+                                        q.label,
+                                        selected = gifQuality == q,
+                                        enabled = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); gifQuality = q }
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .toggleable(
+                                            value = compressEnabled,
+                                            role = Role.Checkbox,
+                                            onValueChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); compressEnabled = it }
+                                        )
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(checked = compressEnabled, onCheckedChange = null)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Kompres", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                Text(
+                                    "Ukuran file GIF dan kualitas berkurang",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (compressEnabled) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Kualitas", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${compressPercent.roundToInt()}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                    DepthSlider(
+                                        value = compressPercent,
+                                        onValueChange = { compressPercent = it },
+                                        valueRange = GifQualityProfile.MIN_COMPRESS_PERCENT.toFloat()..GifQualityProfile.MAX_COMPRESS_PERCENT.toFloat(),
+                                        enabled = true
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OutlinedButton(
+                                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showSaveSheet = false },
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) { Text("Batal", fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = { showSaveSheet = false; startExport() },
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) { Text("Oke", fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
                     }
                 }
 

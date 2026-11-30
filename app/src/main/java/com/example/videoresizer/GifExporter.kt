@@ -17,17 +17,21 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import kotlin.math.sqrt
 
 sealed class GifExportResult {
-    /** [width]/[height]/[sizeBytes] = hasil nyata (lebar bisa lebih kecil dari permintaan bila anggaran 13 MB memaksa). */
+    /**
+     * [width]/[height]/[sizeBytes] = hasil nyata. Batch 117: resolusi dan kualitas SELALU persis pilihan user (tak pernah diturunkan
+     * otomatis); ukuran di atas [GifExporter.SIZE_WARNING_BYTES] hanya ditandai [exceedsSizeWarning] agar UI menampilkan peringatan.
+     */
     data class Success(
         val outputFile: File,
         val frameCount: Int,
         val width: Int = 0,
         val height: Int = 0,
         val sizeBytes: Long = 0L
-    ) : GifExportResult()
+    ) : GifExportResult() {
+        val exceedsSizeWarning: Boolean get() = sizeBytes > GifExporter.SIZE_WARNING_BYTES
+    }
 
     data class Failure(val reason: String) : GifExportResult()
 }
@@ -40,9 +44,8 @@ sealed class GifExportResult {
  * diambil SEKUENSIAL lewat [VideoFrameDecoder] (MediaCodec; Batch 115) pada thread terpisah, sementara thread pemanggil memetakannya
  * ke palet dgn dithering ordered + kuantisasi paralel antar-baris dan mengodekan delta terhadap frame sebelumnya
  * ([GifFrameQuantizer]: hanya area berubah ditulis, sisanya transparan) langsung ke berkas ([GifStreamWriter]); (3)
- * [GifSizeGovernor] menyesuaikan toleransi delta selama proses agar ukuran akhir tak melewati [MAX_OUTPUT_BYTES]. Bila toleransi
- * terlonggar tak cukup: percobaan ulang dgn profil darurat (palet kecil, tanpa dither) pada resolusi yang SAMA, baru terakhir
- * resolusi diperkecil.
+ * kualitas (toleransi delta, palet, dithering) dan resolusi memakai persis pilihan user dari awal sampai akhir (Batch 117: tak ada
+ * penyesuaian otomatis, tak ada pengecilan resolusi). Ukuran di atas [SIZE_WARNING_BYTES] (13 MB) hanya diberi peringatan oleh UI.
  *
  * Geometri (Batch 116, "1:1 Stretch" = rasio 1:1): keluaran PERSEGI lebar x lebar; SELURUH frame sumber (rotasi diperhitungkan)
  * diregangkan (stretch) ke persegi itu, tanpa crop dan tanpa pita (meniru aplikasi pembanding: Resolusi "453x453"). Parameter
@@ -61,25 +64,23 @@ object GifExporter {
      */
     const val MAX_FRAMES = 450
 
-    /** Batas KERAS ukuran berkas GIF (13 MB desimal); hasil tak pernah dikembalikan sebagai sukses bila melebihinya. */
-    const val MAX_OUTPUT_BYTES = 13_000_000L
+    /**
+     * Ambang PERINGATAN ukuran berkas GIF (13 MB desimal). Bukan batas: hasil di atas ambang tetap dikembalikan apa adanya
+     * ([GifExportResult.Success.exceedsSizeWarning]); kualitas/resolusi tak pernah diturunkan otomatis (Batch 117).
+     */
+    const val SIZE_WARNING_BYTES = 13_000_000L
 
     /** Lebar terkecil yang ditawarkan slider Resolusi. */
     const val MIN_WIDTH = 160
 
-    /** Lebar terbesar yang ditawarkan slider Resolusi (di atas ini GIF nyaris pasti melewati 13 MB). */
+    /** Lebar terbesar yang ditawarkan slider Resolusi. */
     const val MAX_UI_WIDTH = 1080
-
-    /** Sasaran pengendali ukuran (sedikit di bawah batas keras agar ada ruang untuk varians frame). */
-    private const val TARGET_OUTPUT_BYTES = 12_000_000L
 
     private const val WRITE_BUFFER_BYTES = 64 * 1024
     private const val PALETTE_SAMPLE_FRAMES = 10
     private const val PALETTE_SAMPLE_PIXELS = 60_000
     private const val PALETTE_PROGRESS_PERCENT = 10
 
-    /** Percobaan: awal, darurat (resolusi sama), lalu dua kali pengecilan resolusi. */
-    private const val MAX_ATTEMPTS = 4
     private const val MIN_DELAY_CS = 2
 
     /** Pipeline: frame yang boleh mengantre / buffer total (antre + 1 diproses konsumen + 1 diisi produsen). */
@@ -95,7 +96,6 @@ object GifExporter {
     /** Hasil satu percobaan encoding pada satu lebar. */
     private sealed class Attempt {
         class Done(val width: Int, val height: Int, val frames: Int, val bytes: Long) : Attempt()
-        class Overflow(val projectedBytes: Long) : Attempt()
         object Cancelled : Attempt()
         object NoFrames : Attempt()
     }
@@ -195,63 +195,26 @@ object GifExporter {
                     squareStretch -> max(display.width, display.height)
                     else -> display.width
                 }
-                var width = min(targetWidth, widthCap)
-                var profile = GifQualityProfile.of(quality, compressPercent)
-                var emergencyTried = false
-                var result: GifExportResult = GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
-                for (attempt in 1..MAX_ATTEMPTS) {
-                    val last = attempt == MAX_ATTEMPTS
-                    val outcome = encodeOnce(session, width, profile, !last)
-                    var shrinkFrom = 0L
-                    when (outcome) {
-                        is Attempt.Cancelled -> {
-                            runCatching { outputFile.delete() }
-                            result = GifExportResult.Failure("Dibatalkan.")
-                        }
-                        is Attempt.NoFrames -> {
-                            runCatching { outputFile.delete() }
-                            result = GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
-                        }
-                        is Attempt.Overflow -> shrinkFrom = outcome.projectedBytes
-                        is Attempt.Done -> {
-                            if (outcome.bytes <= MAX_OUTPUT_BYTES) {
-                                onProgress(100)
-                                result = GifExportResult.Success(outputFile, outcome.frames, outcome.width, outcome.height, outcome.bytes)
-                            } else {
-                                shrinkFrom = outcome.bytes
-                            }
-                        }
-                    }
-                    if (shrinkFrom == 0L) break
-                    if (!emergencyTried && !last && !profile.isAtLeastEmergency()) {
-                        // Pertahankan resolusi pilihan pengguna: coba dulu palet kecil + tanpa dither + toleransi maksimum.
-                        emergencyTried = true
-                        profile = profile.emergency()
-                        continue
-                    }
-                    val smaller = shrunkWidth(width, shrinkFrom)
-                    if (last || smaller >= width) {
+                val width = min(targetWidth, widthCap)
+                val profile = GifQualityProfile.of(quality, compressPercent)
+                when (val outcome = encodeOnce(session, width, profile)) {
+                    is Attempt.Cancelled -> {
                         runCatching { outputFile.delete() }
-                        result = GifExportResult.Failure(
-                            "Ukuran GIF melebihi 13 MB walau kualitas diturunkan dan lebar diperkecil. Persingkat rentang trim atau turunkan fps/resolusi."
-                        )
-                        break
+                        GifExportResult.Failure("Dibatalkan.")
                     }
-                    width = smaller
+                    is Attempt.NoFrames -> {
+                        runCatching { outputFile.delete() }
+                        GifExportResult.Failure("Tidak ada frame yang berhasil diambil dari video ini.")
+                    }
+                    is Attempt.Done -> {
+                        onProgress(100)
+                        GifExportResult.Success(outputFile, outcome.frames, outcome.width, outcome.height, outcome.bytes)
+                    }
                 }
-                result
             }
         } finally {
             retriever.release()
         }
-    }
-
-    /** Lebar baru (berbanding sqrt rasio ukuran) agar sasaran tercapai dengan margin; bisa tak lebih kecil bila sudah di batas bawah. */
-    private fun shrunkWidth(width: Int, observedBytes: Long): Int {
-        val ratio = TARGET_OUTPUT_BYTES.toDouble() / observedBytes.coerceAtLeast(1L)
-        val scaled = (width * sqrt(ratio) * 0.95).toInt()
-        val bounded = if (scaled >= width) (width * 0.9).toInt() else scaled
-        return max(MIN_WIDTH, bounded)
     }
 
     /**
@@ -259,7 +222,7 @@ object GifExporter {
      * Produsen (decode + konversi/skala) berjalan di thread sendiri; konsumen (kuantisasi + LZW + tulis) di thread pemanggil.
      */
     @Suppress("TooGenericExceptionCaught") // thread produsen harus meneruskan APA PUN kegagalannya ke konsumen (dilempar ulang di sana)
-    private fun encodeOnce(session: Session, width: Int, profile: GifQualityProfile, allowAbort: Boolean): Attempt {
+    private fun encodeOnce(session: Session, width: Int, profile: GifQualityProfile): Attempt {
         val geometry = resolveGeometry(session, width) ?: return Attempt.NoFrames
         val w = geometry.width
         val h = geometry.height
@@ -270,9 +233,7 @@ object GifExporter {
         if (sample.cancelled) return Attempt.Cancelled
         val histogram = sample.histogram ?: return Attempt.NoFrames
         val quantizer = GifFrameQuantizer(histogram.buildPalette(profile.paletteColors), w, h)
-        val governor = GifSizeGovernor(
-            frameCount, TARGET_OUTPUT_BYTES, MAX_OUTPUT_BYTES, profile.minLevel, profile.startLevel
-        )
+        val tolerance = GifTolerance.weighted(profile.level) // TETAP sepanjang encoding (pilihan user)
         val blank = ByteArray(1) { quantizer.transparentIndex.toByte() }
 
         // (2) Produsen: decode/konversi frame -> antrean. Konsumen: kuantisasi delta -> berkas.
@@ -321,7 +282,6 @@ object GifExporter {
                         break
                     }
                     val delay = max(MIN_DELAY_CS, delayCentiseconds(i + 1, session.intervalMs) - delayCentiseconds(i, session.intervalMs))
-                    val before = writer.bytesWritten
                     var item: FrameItem? = null
                     if (!exhausted) {
                         item = awaitItem(queue, producerDone, session.isCancelled)
@@ -331,7 +291,7 @@ object GifExporter {
                     val pixels = item?.pixels
                     if (pixels != null) {
                         fetched++
-                        changed = quantizer.quantizeParallel(pixels, governor.toleranceWeighted(), profile.dither, executor, workers)
+                        changed = quantizer.quantizeParallel(pixels, tolerance, profile.dither, executor, workers)
                         pool.offer(pixels)
                     } else if (item != null && item.repeat) {
                         fetched++ // frame sumber sama dgn sebelumnya: valid, tak berubah
@@ -343,13 +303,7 @@ object GifExporter {
                         writer.writeFrame(blank, 0, 0, 1, 1, delay, quantizer.transparentIndex)
                     }
                     written++
-                    val totalBytes = writer.bytesWritten
-                    governor.record(i + 1, totalBytes - before, totalBytes)
                     session.onProgress(PALETTE_PROGRESS_PERCENT + ((i + 1) * (100 - PALETTE_PROGRESS_PERCENT)) / frameCount)
-                    if (allowAbort && governor.isHopeless(i + 1, totalBytes)) {
-                        aborted = Attempt.Overflow(governor.projectedTotalBytes(i + 1, totalBytes) ?: totalBytes)
-                        break
-                    }
                 }
                 if (aborted == null) {
                     val failure = producerError.get()

@@ -15,7 +15,7 @@ import java.util.concurrent.ExecutorService
  * - [GifColorHistogram]: palet global median-cut (meminimalkan galat kuadrat berbobot), bukan frekuensi 5-bit.
  * - [GifFrameQuantizer]: pemetaan piksel ke palet + dithering ordered (Bayer 4x4, pola tetap per posisi) + pengodean delta antar
  *   frame (piksel yang sudah cukup mirip dengan yang tampil diubah jadi transparan).
- * - [GifSizeGovernor]: pengendali toleransi delta agar ukuran file akhir tidak melewati anggaran.
+ * - [GifTolerance]: tabel level toleransi delta (level dipilih user lewat [GifQuality]; TETAP selama encoding, Batch 117).
  * - [GifQuality] / [GifQualityProfile]: pilihan kualitas (Tinggi/Standar/Rendah) + kompres opsional -> palet, dither, lantai toleransi (Batch 115).
  *
  * LZW GIF standar: lebar kode variabel mulai (bitPalet + 1), kode clear/end, kamus 12-bit (4096 entri) lalu clear.
@@ -47,47 +47,37 @@ object GifEncoder {
 }
 
 /**
- * Pilihan kualitas GIF (Batch 115). Menentukan LANTAI toleransi delta ([minLevel], indeks [GifSizeGovernor]: makin tinggi =
- * makin banyak piksel dianggap tak berubah = file lebih kecil, lebih banyak "ghosting"), ukuran palet, dan dithering.
- * [GifSizeGovernor] tetap boleh MENAIKKAN toleransi di atas lantai bila anggaran ukuran menuntut; tak pernah menurunkannya di
- * bawah lantai. TINGGI = perilaku Batch 114 (lantai 0, mulai level 3).
+ * Pilihan kualitas GIF (Batch 115; Batch 117: level TETAP, tanpa penyesuaian otomatis). Menentukan [level] toleransi delta
+ * (indeks [GifTolerance]: makin tinggi = makin banyak piksel dianggap tak berubah = file lebih kecil, lebih banyak "ghosting"),
+ * ukuran palet, dan dithering. Encoder memakai level ini APA ADANYA sepanjang proses dan tak pernah menaikkannya demi ukuran
+ * file (permintaan user: jangan menurunkan kualitas di bawah pilihan). TINGGI = toleransi terkecil.
  */
 enum class GifQuality(
     val label: String,
     val paletteColors: Int,
     val dither: Boolean,
-    val minLevel: Int,
-    val startLevel: Int
+    val level: Int
 ) {
-    TINGGI("Tinggi", 255, true, 0, 3),
-    STANDAR("Standar", 255, true, 4, 5),
-    RENDAH("Rendah", 127, false, 7, 8)
+    TINGGI("Tinggi", 255, true, 0),
+    STANDAR("Standar", 255, true, 4),
+    RENDAH("Rendah", 127, false, 7)
 }
 
 /**
  * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115). Pemetaan persen kompres -> kekuatan `s = (100 - persen) / 90`
- * (100% = tanpa kompres tambahan, 10% = paling agresif): lantai toleransi naik 0..4 level, palet dibatasi 255/127/63/31 warna
- * (jumlah + 1 indeks transparan = pangkat dua, jadi kode LZW benar-benar lebih pendek), dithering mati bila `s >= 0,75`.
+ * (100% = tanpa kompres tambahan, 10% = paling agresif): [level] naik 0..4, palet dibatasi 255/127/63/31 warna (jumlah + 1 indeks
+ * transparan = pangkat dua, jadi kode LZW benar-benar lebih pendek), dithering mati bila `s >= 0,75`. Seluruh nilai ditentukan
+ * pilihan user dan TETAP selama encoding (Batch 117).
  */
 class GifQualityProfile private constructor(
     val paletteColors: Int,
     val dither: Boolean,
-    val minLevel: Int,
-    val startLevel: Int
+    val level: Int
 ) {
-    /** Profil darurat: dipakai SEBELUM memperkecil resolusi saat anggaran ukuran tak tercapai (palet 63, tanpa dither, toleransi maksimum). */
-    fun emergency(): GifQualityProfile =
-        GifQualityProfile(minOf(paletteColors, EMERGENCY_PALETTE), false, GifSizeGovernor.MAX_LEVEL, GifSizeGovernor.MAX_LEVEL)
-
-    /** True bila profil ini sudah sekeras (atau lebih keras dari) [emergency]; mengulang dengan profil darurat tak ada gunanya. */
-    fun isAtLeastEmergency(): Boolean =
-        paletteColors <= EMERGENCY_PALETTE && !dither && minLevel >= GifSizeGovernor.MAX_LEVEL
-
     companion object {
         const val MIN_COMPRESS_PERCENT = 10
         const val MAX_COMPRESS_PERCENT = 100
         private const val COMPRESS_EXTRA_LEVELS = 4
-        private const val EMERGENCY_PALETTE = 63
 
         /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100. */
         fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile {
@@ -100,9 +90,8 @@ class GifQualityProfile private constructor(
                 strength < 0.75 -> 63
                 else -> 31
             }
-            val floor = (quality.minLevel + extraLevels).coerceAtMost(GifSizeGovernor.MAX_LEVEL)
-            val start = maxOf(quality.startLevel + extraLevels, floor).coerceAtMost(GifSizeGovernor.MAX_LEVEL)
-            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), quality.dither && strength < 0.75, floor, start)
+            val level = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL)
+            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), quality.dither && strength < 0.75, level)
         }
     }
 }
@@ -648,7 +637,7 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
      * Memetakan [argb] (width*height piksel) ke indeks, memperbarui kanvas, dan mengisi buffer area berubah.
      *
      * @param toleranceWeighted batas [weightedDistance] antara warna asli dan warna kanvas agar piksel dianggap tak berubah
-     *        (0 = hanya indeks yang sama persis); lihat [GifSizeGovernor.toleranceWeighted].
+     *        (0 = hanya indeks yang sama persis); lihat [GifTolerance.weighted].
      * @return false bila tidak ada piksel yang berubah (region tak valid); true bila ada.
      */
     fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true): Boolean =
@@ -798,89 +787,21 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
 }
 
 /**
- * Pengendali anggaran ukuran: menaik-turunkan toleransi delta ([level]) selama encoding agar total ukuran file mendekati
- * [targetBytes] dan tidak melewati [hardLimitBytes]. Satu langkah level = toleransi lebih longgar (lebih banyak piksel
- * dianggap tak berubah => frame delta lebih kecil, tetapi lebih banyak "ghosting" tipis).
- *
- * Kontrol: rata-rata bergerak eksponensial ukuran frame delta (frame pertama = keyframe penuh, tak dihitung) dibanding jatah
- * per sisa frame; naik bila rata-rata > jatah, turun bila jauh di bawah. Cooldown mencegah osilasi.
+ * Tabel toleransi delta (Batch 117; menggantikan `GifSizeGovernor` yang menaik-turunkan level otomatis demi batas ukuran 13 MB).
+ * Satu langkah level = toleransi lebih longgar (lebih banyak piksel dianggap tak berubah => frame delta lebih kecil, tetapi lebih
+ * banyak "ghosting" tipis). Level dipilih user lewat [GifQuality]/[GifQualityProfile] dan tidak berubah selama encoding.
  */
-class GifSizeGovernor(
-    private val totalFrames: Int,
-    private val targetBytes: Long,
-    private val hardLimitBytes: Long,
-    minLevel: Int = 0,
-    startLevel: Int = START_LEVEL
-) {
-    /** Lantai level (Batch 115, dari [GifQualityProfile]): pengendali tak pernah menurunkan toleransi di bawahnya. */
-    private val floorLevel = minLevel.coerceIn(0, MAX_LEVEL)
+object GifTolerance {
+    /** Jumlah level toleransi (isi [TOLERANCES]). */
+    const val LEVEL_COUNT = 12
+    const val MAX_LEVEL = LEVEL_COUNT - 1
 
-    /** Indeks ke [TOLERANCES]; makin besar = makin longgar. */
-    var level: Int = startLevel.coerceIn(floorLevel, MAX_LEVEL)
-        private set
+    /** Toleransi euclid RGB per level (derau kamera ~2-6; di atas ~30 ghosting mulai terlihat). */
+    private val TOLERANCES = intArrayOf(2, 4, 6, 8, 10, 12, 15, 18, 22, 26, 30, 34)
 
-    private var ema = -1.0
-    private var cooldown = 0
-    private var framesAtMax = 0
-
-    /** Toleransi untuk [GifFrameQuantizer.quantize] pada level sekarang. */
-    fun toleranceWeighted(): Int {
-        val t = TOLERANCES[level]
+    /** Toleransi terbobot (3 x euclid^2) untuk [GifFrameQuantizer.quantize]; [level] dijepit ke 0..[MAX_LEVEL]. */
+    fun weighted(level: Int): Int {
+        val t = TOLERANCES[level.coerceIn(0, MAX_LEVEL)]
         return 3 * t * t
-    }
-
-    /** Dipanggil setelah tiap frame ditulis: [framesDone] frame sudah ditulis, [frameBytes] byte frame itu, [totalBytes] total. */
-    fun record(framesDone: Int, frameBytes: Long, totalBytes: Long) {
-        if (framesDone <= 1) return
-        ema = if (ema < 0.0) frameBytes.toDouble() else ema * EMA_KEEP + frameBytes * (1.0 - EMA_KEEP)
-        framesAtMax = if (level == MAX_LEVEL) framesAtMax + 1 else 0
-        val remaining = totalFrames - framesDone
-        if (remaining <= 0) return
-        if (cooldown > 0) {
-            cooldown--
-            return
-        }
-        val allowed = (targetBytes - totalBytes).toDouble() / remaining
-        if (ema > allowed * UP_RATIO && level < MAX_LEVEL) {
-            level++
-            cooldown = UP_COOLDOWN
-        } else if (ema < allowed * DOWN_RATIO && level > floorLevel) {
-            level--
-            cooldown = DOWN_COOLDOWN
-        }
-    }
-
-    /** Proyeksi ukuran akhir (byte) bila sisa frame sebesar rata-rata sekarang; null bila belum ada rata-rata. */
-    fun projectedTotalBytes(framesDone: Int, totalBytes: Long): Long? {
-        if (ema < 0.0) return null
-        return totalBytes + (ema * (totalFrames - framesDone).coerceAtLeast(0)).toLong()
-    }
-
-    /**
-     * True bila toleransi sudah di batas longgar terlama dan proyeksi masih jauh di atas batas keras: melanjutkan sia-sia,
-     * pemanggil sebaiknya mengulang dengan resolusi lebih kecil.
-     */
-    fun isHopeless(framesDone: Int, totalBytes: Long): Boolean {
-        if (framesDone < HOPELESS_MIN_FRAMES || level < MAX_LEVEL || framesAtMax < HOPELESS_MIN_AT_MAX) return false
-        val projected = projectedTotalBytes(framesDone, totalBytes) ?: return false
-        return projected > hardLimitBytes * HOPELESS_RATIO
-    }
-
-    companion object {
-        /** Jumlah level toleransi (isi [TOLERANCES]). */
-        const val LEVEL_COUNT = 12
-        const val START_LEVEL = 3
-        const val MAX_LEVEL = LEVEL_COUNT - 1
-
-        /** Toleransi euclid RGB per level (derau kamera ~2-6; di atas ~30 ghosting mulai terlihat). */
-        private val TOLERANCES = intArrayOf(2, 4, 6, 8, 10, 12, 15, 18, 22, 26, 30, 34)
-        private const val EMA_KEEP = 0.85
-        private const val UP_RATIO = 1.05
-        private const val DOWN_RATIO = 0.55
-        private const val UP_COOLDOWN = 3
-        private const val DOWN_COOLDOWN = 6
-        private const val HOPELESS_MIN_FRAMES = 15
-        private const val HOPELESS_MIN_AT_MAX = 10
-        private const val HOPELESS_RATIO = 1.08
     }
 }

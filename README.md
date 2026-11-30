@@ -70,8 +70,11 @@ quality (Tinggi / Standar / Rendah)
 and an optional "Kompres" percentage (10-100%), get a GIF built from
 scratch by a dependency-free GIF89a/LZW encoder (`GifEncoder.kt`/
 `GifExporter.kt`) fed by a sequential MediaCodec frame decoder
-(`VideoFrameDecoder.kt`, Batch 115) — no external GIF library. Result is
-capped at 13 MB.
+(`VideoFrameDecoder.kt`, Batch 115) — no external GIF library. The control
+order mirrors the reference "GIF Maker" app (check icon top-right, FPS chips
+under the preview, a bottom "Simpan" panel, a "Memproses..." dialog; Batch 117).
+Output above 13 MB only shows a warning: the engine never lowers the quality
+or resolution you chose on its own.
 
 Batch 55 briefly added a second mode, "Kompres GIF" (pick an existing GIF
 file and shrink it via `GifCompressor.kt`) — removed entirely in Batch 57
@@ -516,9 +519,10 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 117:** Video ke GIF: layout meniru aplikasi pembanding (centang kanan atas, chip FPS di bawah pratinjau, panel Simpan, dialog Memproses); batas keras 13 MB diganti peringatan biasa, `GifSizeGovernor`/profil darurat/pengecilan resolusi dihapus (kualitas & resolusi pilihan user tak pernah diturunkan otomatis); 67 tes. NOT VERIFIED di HP/CI.
 - **Batch 116:** koreksi "1:1 Stretch" = keluaran PERSEGI NxN (dibuktikan video aplikasi pembanding); chip FPS 25, dialog "Perhatian" (fps >= 25), dialog "Detail" hasil; 68 tes. NOT VERIFIED di HP/CI.
 - **Batch 115:** Video ke GIF: decode sekuensial MediaCodec (lebih cepat; fallback otomatis ke `MediaMetadataRetriever`), hasil 1:1 stretch ke resolusi pilihan, kualitas Tinggi/Standar/Rendah, checkbox Kompres + slider 10-100%; `VideoFrameDecoder.kt` + `VideoFrameDecoderTest.kt` baru; 67 tes. NOT VERIFIED di HP/CI (jalur MediaCodec, kecepatan, Compose).
-- **Batch 114:** Video ke GIF kualitas tinggi: 30 fps, lebar sampai 720 px, tetap <= 13 MB (streaming, palet median-cut, dithering, delta/transparan, pengendali ukuran; lebar diperkecil otomatis bila perlu); `GifEncoderTest` ditulis ulang tanpa ImageIO (run #54 merah). NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 114.
+- **Batch 114:** Video ke GIF kualitas tinggi: 30 fps, lebar sampai 720 px, tetap <= 13 MB (streaming, palet median-cut, dithering, delta/transparan, pengendali ukuran; lebar diperkecil otomatis bila perlu — DIHAPUS di Batch 117, kini hanya peringatan); `GifEncoderTest` ditulis ulang tanpa ImageIO (run #54 merah). NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 114.
 - **Batch 113:** mesin Video ke GIF diperbaiki: lebar kode LZW `GifEncoder` naik satu kode terlalu cepat (GIF rusak/blank putih di semua penampil) dibetulkan + dikunci `GifEncoderTest` (round-trip ImageIO); kamus hash primitif, kuantisasi tabel lookup, ekstraksi frame berskala, tulis berbuffer. Kualitas warna (palet frekuensi, tanpa dithering) belum diubah. Perilaku di HP NOT VERIFIED.
 - **Batch 112:** seluruh temuan laporan statis run #52 dituntaskan: detekt `TooGenericExceptionCaught` (`@Suppress` lokal di `LogcatSource.readSection`), lint `ObsoleteLintCustomCheck` (dinonaktifkan; asalnya lint.jar `ui-text` yang butuh API lint lebih baru dari AGP 8.4.0), 9 peringatan deprecated (`LocalLifecycleOwner` -> `androidx.lifecycle.compose` + dependensi `lifecycle-runtime-compose:2.8.7`; 8x `quadraticBezierTo` -> `quadraticTo`). Tanpa perubahan perilaku. NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 112.
 - **Batch 109:** tab Logcat Aplikasi = SATU tombol paket lengkap (panel Dump lanjutan dihapus): satu ketukan = satu berkas di `Documents/VideoResizer/logs` berpenanda per bagian; Shizuku diizinkan = semua buffer (+ proses sebelumnya) + `dumpsys gfxinfo` + `dumpsys meminfo`, belum = `logcat --pid` saja; bagian gagal dicatat mentah di berkas tanpa menggagalkan paket (`LogcatSource.kt`, `LogcatScreen.kt`).

@@ -334,89 +334,93 @@ class GifEncoderTest {
     // ---- Batch 115/117: kualitas Tinggi/Standar/Rendah (level TETAP), Kompres, kuantisasi paralel ----
 
     @Test
-    fun kompresSpasial_pakaiUlangWarnaKiri_ukuranTurun_dan_galatTerbatas() {
+    fun lzwLossy_kanvasPenyandiSamaDenganYangTampil_dan_ukuranTurun() {
         val width = 96
         val height = 64
         val palette = GifColorHistogram().also { h -> scene(width, height, 0, Random(1)).let { h.add(it, it.size, 1) } }.buildPalette(255)
-        fun sizeWith(spatial: Int): Int {
+        fun encode(lossyWeighted: Int): Pair<ByteArray, ByteArray> {
             val q = GifFrameQuantizer(palette, width, height)
             val out = ByteArrayOutputStream()
             val writer = GifStreamWriter(out, width, height, q.writerPalette)
             val rnd = Random(9)
             for (step in 0 until 8) {
-                if (q.quantize(scene(width, height, step, rnd), 0, false, spatial)) q.writeRegion(writer, 3)
+                if (q.quantize(scene(width, height, step, rnd), 3 * 4 * 4, false, true)) q.writeRegion(writer, 3, lossyWeighted)
             }
             writer.finish()
-            return out.size()
+            return Pair(out.toByteArray(), q.copyCanvas())
         }
-        val euclid = 12
-        assertTrue("pemakaian ulang warna kiri harus memperkecil berkas", sizeWith(3 * euclid * euclid) < sizeWith(0))
-        // Galat per piksel pada frame pertama (kanvas masih kosong, tanpa penahanan delta) tak melebihi batas spasial.
-        val px = scene(width, height, 0, Random(2))
-        val q = GifFrameQuantizer(palette, width, height)
-        assertTrue(q.quantize(px, 0, false, 3 * euclid * euclid))
-        val canvas = q.copyCanvas()
-        for (i in px.indices) {
-            val c = palette[canvas[i].toInt() and 0xFF]
-            val dr = ((px[i] shr 16) and 255) - ((c shr 16) and 255)
-            val dg = ((px[i] shr 8) and 255) - ((c shr 8) and 255)
-            val db = (px[i] and 255) - (c and 255)
-            assertTrue("piksel $i galat terbobot ${2 * dr * dr + 4 * dg * dg + 3 * db * db}", 2 * dr * dr + 4 * dg * dg + 3 * db * db <= 3 * euclid * euclid)
+        val plain = encode(0)
+        val lossy = encode(3 * 16 * 16)
+        assertTrue("LZW lossy harus memperkecil berkas (${lossy.first.size} vs ${plain.first.size})", lossy.first.size < plain.first.size)
+        // Kanvas penyandi HARUS sama dgn yang benar-benar ditampilkan dekoder (indeks pengganti diselaraskan; galat tak menumpuk).
+        val shown = decode(lossy.first).frames.last()
+        for (i in shown.indices) {
+            assertEquals("piksel $i", palette[lossy.second[i].toInt() and 0xFF] and 0xFFFFFF, shown[i])
+        }
+        // LZW baku tetap konsisten juga.
+        val shownPlain = decode(plain.first).frames.last()
+        for (i in shownPlain.indices) {
+            assertEquals("piksel baku $i", palette[plain.second[i].toInt() and 0xFF] and 0xFFFFFF, shownPlain[i])
         }
     }
 
     @Test
     fun profilKualitas_presetKompres_dipetakanBenar_levelTetap() {
-        fun check(p: GifQualityProfile, colors: Int, dither: Boolean, level: Int, spatial: Int, label: String) {
+        fun check(p: GifQualityProfile, colors: Int, dither: Boolean, level: Int, relaxed: Boolean, lossy: Int, label: String) {
             assertEquals("$label palet", colors, p.paletteColors)
             assertEquals("$label dither", dither, p.dither)
             assertEquals("$label level", level, p.level)
-            assertEquals("$label spasial", spatial, p.spatialTolerance)
+            assertEquals("$label longgar", relaxed, p.relaxed)
+            assertEquals("$label lossy", lossy, p.lossyTolerance)
         }
-        check(GifQualityProfile.of(GifQuality.TINGGI, null), 255, true, 0, 0, "Tinggi")
-        check(GifQualityProfile.of(GifQuality.STANDAR, null), 255, true, 4, 0, "Standar")
-        check(GifQualityProfile.of(GifQuality.RENDAH, null), 127, false, 7, 0, "Rendah")
-        // Kompres 100% = sama dgn Kompres mati; 90% = ringan; 70% = kuat (Batch 118); 10% = paling agresif.
-        check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, 0, "Tinggi+100")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 90), 255, false, 2, 4, "Tinggi+90")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, false, 5, 12, "Tinggi+70")
-        check(GifQualityProfile.of(GifQuality.STANDAR, 70), 127, false, 9, 12, "Standar+70")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 31, false, 13, 36, "Tinggi+10")
-        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 31, false, GifTolerance.MAX_LEVEL, 36, "Rendah+10")
+        check(GifQualityProfile.of(GifQuality.TINGGI, null), 255, true, 0, false, 0, "Tinggi")
+        check(GifQualityProfile.of(GifQuality.STANDAR, null), 255, true, 4, false, 0, "Standar")
+        check(GifQualityProfile.of(GifQuality.RENDAH, null), 127, false, 7, false, 0, "Rendah")
+        // Kompres 100% = sama dgn Kompres mati; 90% = ringan; 70% = kuat tapi tetap bersih (Batch 119); 10% = paling agresif.
+        check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, false, 0, "Tinggi+100")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 90), 255, false, 1, true, 8, "Tinggi+90")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, false, 2, true, 16, "Tinggi+70")
+        check(GifQualityProfile.of(GifQuality.STANDAR, 70), 127, false, 6, true, 16, "Standar+70")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 10), 63, false, 7, true, 16, "Tinggi+10")
+        check(GifQualityProfile.of(GifQuality.RENDAH, 10), 63, false, 14, true, 16, "Rendah+10")
         // Persen di luar rentang dijepit.
-        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 31, false, 13, 36, "Tinggi+5")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, 0, "Tinggi+500")
-        // Makin kecil persen = level & toleransi spasial tak pernah turun, palet tak pernah naik, dither tak pernah menyala lagi.
+        check(GifQualityProfile.of(GifQuality.TINGGI, 5), 63, false, 7, true, 16, "Tinggi+5")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, false, 0, "Tinggi+500")
+        // Makin kecil persen = level & batas lossy tak pernah turun, palet tak pernah naik, dither tak pernah menyala lagi.
         var prevLevel = -1
-        var prevSpatial = -1
+        var prevLossy = -1
         var prevColors = Int.MAX_VALUE
         var ditherSeenOff = false
         for (percent in 100 downTo 10 step 5) {
             val p = GifQualityProfile.of(GifQuality.STANDAR, percent)
             assertTrue("level monoton", p.level >= prevLevel)
-            assertTrue("spasial monoton", p.spatialTolerance >= prevSpatial)
+            assertTrue("lossy monoton", p.lossyTolerance >= prevLossy)
             assertTrue("palet monoton", p.paletteColors <= prevColors)
             if (!p.dither) ditherSeenOff = true
             assertTrue("dither tak menyala lagi", !(ditherSeenOff && p.dither))
             prevLevel = p.level
-            prevSpatial = p.spatialTolerance
+            prevLossy = p.lossyTolerance
             prevColors = p.paletteColors
         }
-        // Kompres apa pun < 100% mematikan dither (pola dither merusak kompresi LZW).
-        for (percent in 10..99) assertTrue("dither mati @$percent", !GifQualityProfile.of(GifQuality.TINGGI, percent).dither)
+        // Kompres apa pun < 100% = mode longgar + tanpa dither (pola dither merusak kompresi LZW).
+        for (percent in 10..99) {
+            val p = GifQualityProfile.of(GifQuality.TINGGI, percent)
+            assertTrue("dither mati @$percent", !p.dither)
+            assertTrue("longgar @$percent", p.relaxed)
+        }
         // Tinggi paling halus, Rendah paling kasar (urutan pilihan user dihormati).
         assertTrue(GifQuality.TINGGI.level < GifQuality.STANDAR.level && GifQuality.STANDAR.level < GifQuality.RENDAH.level)
-        assertEquals(0, GifQualityProfile.of(GifQuality.STANDAR, null).spatialWeighted)
-        assertEquals(3 * 12 * 12, GifQualityProfile.of(GifQuality.TINGGI, 70).spatialWeighted)
+        assertEquals(0, GifQualityProfile.of(GifQuality.STANDAR, null).lossyWeighted)
+        assertEquals(3 * 16 * 16, GifQualityProfile.of(GifQuality.TINGGI, 70).lossyWeighted)
     }
 
     @Test
     fun toleransi_tabelNaikMonoton_dan_levelDijepit() {
         assertEquals(3 * 2 * 2, GifTolerance.weighted(0))
         assertEquals(3 * 60 * 60, GifTolerance.weighted(GifTolerance.MAX_LEVEL))
-        assertEquals(0, GifTolerance.spatialWeighted(0))
-        assertEquals(0, GifTolerance.spatialWeighted(-3))
-        assertEquals(3 * 5 * 5, GifTolerance.spatialWeighted(5))
+        assertEquals(0, GifTolerance.lossyWeighted(0))
+        assertEquals(0, GifTolerance.lossyWeighted(-3))
+        assertEquals(3 * 5 * 5, GifTolerance.lossyWeighted(5))
         for (level in 1..GifTolerance.MAX_LEVEL) assertTrue("naik @$level", GifTolerance.weighted(level) > GifTolerance.weighted(level - 1))
         assertEquals(GifTolerance.weighted(0), GifTolerance.weighted(-5))
         assertEquals(GifTolerance.weighted(GifTolerance.MAX_LEVEL), GifTolerance.weighted(99))
@@ -432,17 +436,17 @@ class GifEncoderTest {
         val palette = histogram.buildPalette(255)
         val executor = java.util.concurrent.Executors.newFixedThreadPool(3)
         try {
-            for (bands in intArrayOf(2, 3, 4, 8)) for (dither in booleanArrayOf(true, false)) for (spatial in intArrayOf(0, 3 * 14 * 14)) {
+            for (bands in intArrayOf(2, 3, 4, 8)) for (dither in booleanArrayOf(true, false)) for (relaxed in booleanArrayOf(false, true)) {
                 val sequential = GifFrameQuantizer(palette, width, height)
                 val parallel = GifFrameQuantizer(palette, width, height)
                 val rnd1 = Random(11)
                 val rnd2 = Random(11)
                 for (step in 0 until 6) {
                     val tolerance = if (step % 2 == 0) 0 else 3 * 8 * 8
-                    val a = sequential.quantize(scene(width, height, step, rnd1), tolerance, dither, spatial)
-                    val b = parallel.quantizeParallel(scene(width, height, step, rnd2), tolerance, dither, executor, bands, spatial)
-                    assertEquals("berubah (bands=$bands dither=$dither spasial=$spatial step=$step)", a, b)
-                    assertTrue("kanvas identik (bands=$bands dither=$dither spasial=$spatial step=$step)", sequential.copyCanvas().contentEquals(parallel.copyCanvas()))
+                    val a = sequential.quantize(scene(width, height, step, rnd1), tolerance, dither, relaxed)
+                    val b = parallel.quantizeParallel(scene(width, height, step, rnd2), tolerance, dither, executor, bands, relaxed)
+                    assertEquals("berubah (bands=$bands dither=$dither longgar=$relaxed step=$step)", a, b)
+                    assertTrue("kanvas identik (bands=$bands dither=$dither longgar=$relaxed step=$step)", sequential.copyCanvas().contentEquals(parallel.copyCanvas()))
                     assertEquals(sequential.regionLeft, parallel.regionLeft)
                     assertEquals(sequential.regionTop, parallel.regionTop)
                     assertEquals(sequential.regionWidth, parallel.regionWidth)

@@ -519,6 +519,7 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 119:** Kompres GIF kini mengecilkan ukuran dengan kualitas terlihat terjaga: LZW lossy + toleransi mengikuti tekstur + penahanan perubahan terisolasi + tanpa dither (70% ~ -57% ukuran pada klip uji, PSNR 38 dB; v118 -60% tapi bergaris). NOT VERIFIED di HP/CI.
 - **Batch 118:** Video ke GIF: SATU tombol konfirmasi (centang kanan atas; tombol "Simpan GIF" kembar dihapus), kartu hasil di atas, info ringkas; Kompres kini lossy sungguhan (toleransi lebih tinggi + pakai ulang warna kiri + palet kecil + tanpa dither; 70% ~ -60% ukuran pada klip uji, sebelumnya -17%); 10 temuan SpotBugs run #58 direfaktor; 68 tes. NOT VERIFIED di HP/CI.
 - **Batch 117:** Video ke GIF: layout meniru aplikasi pembanding (centang kanan atas, chip FPS di bawah pratinjau, panel Simpan, dialog Memproses); batas keras 13 MB diganti peringatan biasa, `GifSizeGovernor`/profil darurat/pengecilan resolusi dihapus (kualitas & resolusi pilihan user tak pernah diturunkan otomatis); 67 tes. NOT VERIFIED di HP/CI.
 - **Batch 116:** koreksi "1:1 Stretch" = keluaran PERSEGI NxN (dibuktikan video aplikasi pembanding); chip FPS 25, dialog "Perhatian" (fps >= 25), dialog "Detail" hasil; 68 tes. NOT VERIFIED di HP/CI.

@@ -149,7 +149,7 @@ object GifExporter {
     /**
      * @param quality preset kualitas ([GifQuality]).
      * @param compressPercent null = Kompres mati; 10..100 = persen kualitas kompresi lossy ([GifQualityProfile.of]; 70 memangkas
-     *        ~60% ukuran pada klip bergerak, Batch 118; 100 = tanpa kompres tambahan). Resolusi dan FPS tak pernah disentuh.
+     *        ~50% ukuran dgn kualitas terlihat terjaga pada klip uji, Batch 119; 100 = tanpa kompres tambahan). Resolusi dan FPS tak pernah disentuh.
      * @param squareStretch true (bawaan, Batch 116) = keluaran persegi lebar x lebar dgn frame diregangkan; false = rasio tampil sumber.
      */
     fun export(
@@ -235,7 +235,8 @@ object GifExporter {
         val histogram = sample.histogram ?: return Attempt.NoFrames
         val quantizer = GifFrameQuantizer(histogram.buildPalette(profile.paletteColors), w, h)
         val tolerance = GifTolerance.weighted(profile.level) // TETAP sepanjang encoding (pilihan user)
-        val spatial = profile.spatialWeighted // pemakaian ulang warna kiri (Kompres, Batch 118); 0 = mati
+        val relaxed = profile.relaxed // toleransi mengikuti tekstur + penahanan perubahan terisolasi (Kompres, Batch 119)
+        val lossy = profile.lossyWeighted // LZW lossy (Kompres, Batch 119); 0 = mati
         val blank = ByteArray(1) { quantizer.transparentIndex.toByte() }
 
         // (2) Produsen: decode/konversi frame -> antrean. Konsumen: kuantisasi delta -> berkas.
@@ -293,7 +294,7 @@ object GifExporter {
                     val pixels = item?.pixels
                     if (pixels != null) {
                         fetched++
-                        changed = quantizer.quantizeParallel(pixels, tolerance, profile.dither, executor, workers, spatial)
+                        changed = quantizer.quantizeParallel(pixels, tolerance, profile.dither, executor, workers, relaxed)
                         // Kolam berkapasitas POOL_SIZE = jumlah buffer yang beredar, jadi offer tak pernah menolak; invarian diperiksa
                         // (hasil offer tak boleh diabaikan: SpotBugs RV_RETURN_VALUE_IGNORED_BAD_PRACTICE run #58).
                         check(pool.offer(pixels)) { "kolam buffer penuh (invarian kapasitas terlanggar)" }
@@ -301,7 +302,7 @@ object GifExporter {
                         fetched++ // frame sumber sama dgn sebelumnya: valid, tak berubah
                     }
                     if (changed) {
-                        quantizer.writeRegion(writer, delay)
+                        quantizer.writeRegion(writer, delay, lossy)
                     } else {
                         // Frame tak berubah / gagal diambil: satu piksel transparan menjaga jeda waktu tetap benar.
                         writer.writeFrame(blank, 0, 0, 1, 1, delay, quantizer.transparentIndex)

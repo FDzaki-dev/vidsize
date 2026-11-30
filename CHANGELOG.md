@@ -1,5 +1,18 @@
 # Changelog
 
+## Batch 119: Kompres GIF yang mengecilkan ukuran DAN menjaga kualitas terlihat (LZW lossy + toleransi mengikuti tekstur)
+
+User (setelah v118): "belum cukup terkompresi dan kualitas terjaga disaat bersamaan!!". Perbandingan visual terhadap sumber menunjukkan Kompres v118 merusak gambar (posterisasi + garis horizontal karena pemakaian ulang warna kiri + toleransi tinggi).
+
+**Perubahan (3 berkas kode):**
+- `GifEncoder.kt`: LZW lossy (`GifStreamWriter.writeFrame(..., lossyWeighted)`: indeks diganti indeks berwarna dekat bila pasangan sudah ada di kamus; tetangga warna dihitung sekali per palet); `GifFrameQuantizer.writeRegion(..., lossyWeighted)` menyelaraskan kanvas dgn indeks pengganti; mode `relaxed` pada `quantize/quantizeParallel` (toleransi 0,55x..1,5x menurut tekstur sumber + penahanan perubahan terisolasi <= 1,8x toleransi); `GifQualityProfile.of` dirombak (level += round(0,75x), lossy min(16, 4+4x), palet 255/127/63, dither mati); pakai-ulang-warna-kiri v118 dihapus; `GifTolerance.lossyWeighted`.
+- `GifExporter.kt`: meneruskan `profile.relaxed` dan `profile.lossyWeighted`.
+- `GifEncoderTest.kt`: pemetaan profil baru; tes LZW lossy (kanvas penyandi == tampilan dekoder, ukuran turun); paralel == berurutan dgn mode `relaxed`; 13 tes (jumlah tetap).
+
+**Ukur (klip gerak 156 frame 440x440, potongan rekaman layar aplikasi pembanding; Standar; PSNR/SSIM terhadap sumber):** mati 5,57 MB (37,2 dB / 0,661); 90% 3,15 MB (40,5 / 0,738); 80% 2,55 (38,7 / 0,724); 70% 2,40 (38,0 / 0,716); 60% 2,22 (37,2 / 0,707); 50% 2,05 (35,7 / 0,687); 30% 1,83 (34,4 / 0,673); 10% 1,67 (32,9 / 0,652). Pembanding v118 70% = 2,22 MB (33,7 / 0,667, bergaris). Pada ukuran sama (2,22 MB) kualitas +3,5 dB.
+
+**Verifikasi:** kotlinc 0 galat; 28 tes lulus (pengganti JUnit buatan sendiri); detekt 0 (3 berkas); perbandingan visual. NOT VERIFIED: Gradle/Compose, SpotBugs, lintDebug, ArchUnit, waktu encode di HP, ukuran/kualitas pada video asli.
+
 ## Batch 118: Video ke GIF — hierarki layar (satu tombol konfirmasi) + Kompres yang benar-benar memangkas ukuran + 10 temuan SpotBugs run #58
 
 User (setelah v117): "udah asal jiplak, gak jelas pulak hierarki nya. masa tombol konfirmasi ada 2, diatas dan bawah?!!" dan "fitur kompres di app gak berasa kompresi nya dibanding kompetitor yang 70% aja udah berasa pemangkasan ukuran GIF nya".

@@ -64,24 +64,26 @@ enum class GifQuality(
 }
 
 /**
- * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115; dirombak Batch 118 karena Kompres 70% lama hanya memangkas
- * ~17% ukuran, tak terasa dibanding aplikasi pembanding). Persen kompres `p` (10..100; 100 = sama dengan Kompres mati) dipetakan
- * ke empat tuas lossy yang SEMUANYA ditentukan pilihan user dan TETAP selama encoding (Batch 117):
- * 1. [level] toleransi delta antar frame naik `round(1 + 1,3 x)` langkah (x = (100 - p) / 10), dijumlah dgn level kualitas;
- * 2. [spatialTolerance] (euclid RGB) pemakaian ulang warna piksel kiri `4 + 4 (x - 1)`: memanjangkan barisan indeks sama sehingga
- *    LZW memampatkannya jauh lebih kecil (tuas terkuat; mirip `--lossy` pada alat GIF lazim);
- * 3. palet dibatasi 255/127/63/31 warna (jumlah + 1 indeks transparan = pangkat dua, kode LZW lebih pendek);
- * 4. dithering SELALU mati bila p < 100 (pola dither membuat tiap baris unik dan LZW nyaris tak memampatkannya).
+ * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115; dirombak Batch 118-119). Persen kompres `p` (10..100;
+ * 100 = sama dengan Kompres mati) dipetakan ke tuas lossy yang menjaga kualitas TERLIHAT (diukur: PSNR/SSIM + perbandingan
+ * visual terhadap sumber), SEMUANYA ditentukan pilihan user dan TETAP selama encoding (Batch 117):
+ * 1. [level] toleransi delta antar frame naik `round(0,75 x)` langkah (x = (100 - p) / 10), dijumlah dgn level kualitas;
+ * 2. [relaxed] (selalu true bila p < 100): toleransi mengikuti tekstur lokal (area rata diperketat -> tak ada bercak/pita,
+ *    area bertekstur dilonggarkan) + perubahan terisolasi yang kecil ditahan ([GifFrameQuantizer.quantize]);
+ * 3. [lossyTolerance] (euclid RGB) = batas penggantian indeks pada LZW lossy `min(16, 4 + 4 x)` ([GifStreamWriter.writeFrame]);
+ * 4. dithering mati bila p < 100 (pola dither membuat tiap baris unik dan LZW nyaris tak memampatkannya; bercak yang muncul
+ *    tanpa dither dicegah oleh [relaxed]); palet dibatasi 255 (p >= 85) / 127 (p >= 45) / 63.
  * Resolusi dan FPS tak pernah disentuh Kompres: keduanya hanya berubah lewat pilihan user.
  */
 class GifQualityProfile private constructor(
     val paletteColors: Int,
     val dither: Boolean,
     val level: Int,
-    val spatialTolerance: Int
+    val relaxed: Boolean,
+    val lossyTolerance: Int
 ) {
-    /** Batas jarak terbobot pemakaian ulang warna kiri untuk [GifFrameQuantizer.quantize] (0 = mati). */
-    val spatialWeighted: Int get() = GifTolerance.spatialWeighted(spatialTolerance)
+    /** Batas jarak terbobot LZW lossy untuk [GifStreamWriter.writeFrame] (0 = mati). */
+    val lossyWeighted: Int get() = GifTolerance.lossyWeighted(lossyTolerance)
 
     companion object {
         const val MIN_COMPRESS_PERCENT = 10
@@ -89,33 +91,31 @@ class GifQualityProfile private constructor(
 
         /** Langkah persen per satuan kekuatan `x` (x = (100 - p) / 10). */
         private const val PERCENT_PER_STEP = 10.0
-        private const val LEVELS_FIRST_STEP = 1.0
-        private const val LEVELS_PER_STEP = 1.3
-        private const val SPATIAL_FIRST_STEP = 4.0
-        private const val SPATIAL_PER_STEP = 4.0
+        private const val EXTRA_LEVELS_PER_STEP = 0.75
+        private const val LOSSY_FIRST_STEP = 4.0
+        private const val LOSSY_PER_STEP = 4.0
+        private const val LOSSY_MAX = 16
 
-        /** Ambang persen (inklusif) -> batas palet; di bawah semuanya 31. */
+        /** Ambang persen (inklusif) -> batas palet; di bawah semuanya 63 (palet 127 + toleransi lebih rendah = kualitas lebih baik pada ukuran sama). */
         private const val PALETTE_255_FROM = 85
-        private const val PALETTE_127_FROM = 60
-        private const val PALETTE_63_FROM = 35
+        private const val PALETTE_127_FROM = 45
 
         /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100 (100 = tanpa kompres tambahan). */
         fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile {
             val percent = compressPercent?.coerceIn(MIN_COMPRESS_PERCENT, MAX_COMPRESS_PERCENT)
             if (percent == null || percent >= MAX_COMPRESS_PERCENT) {
-                return GifQualityProfile(quality.paletteColors, quality.dither, quality.level, 0)
+                return GifQualityProfile(quality.paletteColors, quality.dither, quality.level, false, 0)
             }
             val x = (MAX_COMPRESS_PERCENT - percent) / PERCENT_PER_STEP
-            val extraLevels = Math.round(LEVELS_FIRST_STEP + LEVELS_PER_STEP * x).toInt()
-            val spatial = Math.round(SPATIAL_FIRST_STEP + SPATIAL_PER_STEP * (x - 1.0)).toInt().coerceAtLeast(1)
+            val extraLevels = Math.round(EXTRA_LEVELS_PER_STEP * x).toInt()
+            val lossy = minOf(LOSSY_MAX, Math.round(LOSSY_FIRST_STEP + LOSSY_PER_STEP * x).toInt())
             val paletteCap = when {
                 percent >= PALETTE_255_FROM -> 255
                 percent >= PALETTE_127_FROM -> 127
-                percent >= PALETTE_63_FROM -> 63
-                else -> 31
+                else -> 63
             }
             val level = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL)
-            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), false, level, spatial)
+            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), false, level, true, lossy)
         }
     }
 }
@@ -156,6 +156,14 @@ class GifStreamWriter(
     private val sink = CountingOutputStream(out)
     private val colorBits: Int
 
+    // Warna palet untuk LZW lossy (Batch 118): tetangga warna per indeks dihitung SEKALI per (batas, indeks transparan).
+    private val paletteR = IntArray(palette.size) { (palette[it] shr 16) and 0xFF }
+    private val paletteG = IntArray(palette.size) { (palette[it] shr 8) and 0xFF }
+    private val paletteB = IntArray(palette.size) { palette[it] and 0xFF }
+    private val neighborStart = IntArray(palette.size + 1)
+    private var neighborIndex = IntArray(0)
+    private var neighborsFor = -1L
+
     // Tabel hash primitif dipakai ulang untuk semua frame (dikosongkan per frame di writeLzwImageData).
     private val hashKeys = IntArray(HASH_SIZE)
     private val hashValues = IntArray(HASH_SIZE)
@@ -177,6 +185,11 @@ class GifStreamWriter(
     /**
      * Menulis satu frame berukuran [frameWidth] x [frameHeight] pada posisi ([left], [top]); [pixels] = indeks palet untuk
      * area itu saja (baris demi baris, minimal frameWidth*frameHeight byte). [transparentIndex] < 0 = tanpa transparansi.
+     *
+     * [lossyWeighted] > 0 (Batch 118) = LZW lossy: bila pasangan (awalan, piksel) belum ada di kamus, piksel boleh diganti indeks
+     * lain yang warnanya berjarak terbobot <= [lossyWeighted] dari warna aslinya JIKA pasangan itu SUDAH ada di kamus (rangkaian
+     * cocok makin panjang -> kode lebih sedikit). Indeks transparan tak pernah diganti/dipakai pengganti. [pixels] DIUBAH di
+     * tempat (indeks pengganti) agar pemanggil bisa menyelaraskan kanvasnya dgn yang benar-benar ditampilkan. 0 = LZW baku.
      */
     fun writeFrame(
         pixels: ByteArray,
@@ -185,14 +198,15 @@ class GifStreamWriter(
         frameWidth: Int,
         frameHeight: Int,
         delayCentiseconds: Int,
-        transparentIndex: Int = -1
+        transparentIndex: Int = -1,
+        lossyWeighted: Int = 0
     ) {
         require(left >= 0 && top >= 0 && frameWidth > 0 && frameHeight > 0) { "frame rect must be positive" }
         require(left + frameWidth <= width && top + frameHeight <= height) { "frame rect exceeds the logical screen" }
         require(pixels.size >= frameWidth * frameHeight) { "pixel buffer smaller than frame rect" }
         writeGraphicControlExtension(delayCentiseconds, transparentIndex)
         writeImageDescriptor(left, top, frameWidth, frameHeight)
-        writeLzwImageData(pixels, frameWidth * frameHeight)
+        writeLzwImageData(pixels, frameWidth * frameHeight, lossyWeighted, transparentIndex)
     }
 
     /** Menulis trailer GIF dan mem-flush aliran. */
@@ -277,7 +291,9 @@ class GifStreamWriter(
      * rusak (Batch 113). JANGAN dikembalikan. Kamus memakai tabel hash terbuka berkunci Int (`prefix shl 8 or piksel`) tanpa
      * boxing; kamus penuh (4096 entri) mengirim kode clear lalu mengosongkan tabel.
      */
-    private fun writeLzwImageData(pixels: ByteArray, pixelCount: Int) {
+    private fun writeLzwImageData(pixels: ByteArray, pixelCount: Int, lossyWeighted: Int, transparentIndex: Int) {
+        val lossy = lossyWeighted > 0
+        if (lossy) prepareNeighbors(lossyWeighted, transparentIndex)
         val minCodeSize = colorBits.coerceIn(2, 8)
         sink.write(minCodeSize)
 
@@ -311,6 +327,27 @@ class GifStreamWriter(
                     prefixCode = existing
                     continue
                 }
+                if (lossy && k < neighborStart.size - 1) {
+                    var swapped = -1
+                    var swappedCode = -1
+                    var n = neighborStart[k]
+                    val end = neighborStart[k + 1]
+                    while (n < end) {
+                        val candidate = neighborIndex[n]
+                        val code = findCode((prefixCode shl 8) or candidate)
+                        if (code >= 0) {
+                            swapped = candidate
+                            swappedCode = code
+                            break
+                        }
+                        n++
+                    }
+                    if (swapped >= 0) {
+                        pixels[i] = swapped.toByte()
+                        prefixCode = swappedCode
+                        continue
+                    }
+                }
                 bitWriter.writeCode(prefixCode, codeSize)
                 if (nextCode < MAX_DICTIONARY_ENTRIES) {
                     // `slot` = slot kosong tempat probing berhenti.
@@ -335,7 +372,49 @@ class GifStreamWriter(
         sink.write(0) // terminates the image data's sub-block sequence
     }
 
+    /** Kode kamus untuk [key] (awalan shl 8 or piksel) atau -1 bila belum ada; tidak mengubah tabel. */
+    private fun findCode(key: Int): Int {
+        var slot = (key * HASH_MULTIPLIER) ushr (32 - HASH_BITS)
+        while (true) {
+            val stored = hashKeys[slot]
+            if (stored == key) return hashValues[slot]
+            if (stored < 0) return -1
+            slot = (slot + 1) and (HASH_SIZE - 1)
+        }
+    }
+
+    /**
+     * Daftar tetangga warna per indeks (terdekat dulu, maks [MAX_NEIGHBORS]) untuk LZW lossy: indeks lain yang jarak terbobotnya
+     * <= [threshold]. Indeks transparan tak punya tetangga dan bukan tetangga siapa pun. Dihitung ulang hanya bila parameter berubah.
+     */
+    private fun prepareNeighbors(threshold: Int, transparentIndex: Int) {
+        val signature = (threshold.toLong() shl 32) or (transparentIndex + 1).toLong()
+        if (signature == neighborsFor) return
+        val size = paletteR.size
+        val collected = ArrayList<Int>()
+        val order = ArrayList<Pair<Int, Int>>()
+        for (i in 0 until size) {
+            neighborStart[i] = collected.size
+            if (i != transparentIndex) {
+                order.clear()
+                for (j in 0 until size) {
+                    if (j == i || j == transparentIndex) continue
+                    val d = weightedDistance(paletteR[i] - paletteR[j], paletteG[i] - paletteG[j], paletteB[i] - paletteB[j])
+                    if (d <= threshold) order.add(Pair(d, j))
+                }
+                order.sortWith(compareBy({ it.first }, { it.second }))
+                for (n in 0 until minOf(MAX_NEIGHBORS, order.size)) collected.add(order[n].second)
+            }
+        }
+        neighborStart[size] = collected.size
+        neighborIndex = IntArray(collected.size) { collected[it] }
+        neighborsFor = signature
+    }
+
     private companion object {
+        /** Batas tetangga warna yang dicoba per piksel pada LZW lossy (menjaga biaya per kode tetap kecil). */
+        const val MAX_NEIGHBORS = 8
+
         /** Tabel hash kamus LZW: 8192 slot (> 2x batas 4096 entri GIF) agar probing linear tetap pendek. */
         const val HASH_BITS = 13
         const val HASH_SIZE = 1 shl HASH_BITS
@@ -653,8 +732,20 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
     fun copyCanvas(): ByteArray = canvas.copyOf()
 
     /** Menulis area berubah dari [quantize] terakhir sebagai satu frame ke [writer] (hanya bila [quantize] mengembalikan true). */
-    fun writeRegion(writer: GifStreamWriter, delayCentiseconds: Int) {
-        writer.writeFrame(regionBuffer, regionLeft, regionTop, regionWidth, regionHeight, delayCentiseconds, transparentIndex)
+    fun writeRegion(writer: GifStreamWriter, delayCentiseconds: Int, lossyWeighted: Int = 0) {
+        writer.writeFrame(regionBuffer, regionLeft, regionTop, regionWidth, regionHeight, delayCentiseconds, transparentIndex, lossyWeighted)
+        if (lossyWeighted > 0) {
+            // LZW lossy mengganti sebagian indeks di regionBuffer: selaraskan kanvas dgn yang BENAR-BENAR tampil (keputusan
+            // "tak berubah" frame berikutnya dibandingkan terhadap warna yang tampil, jadi galat tak menumpuk).
+            for (y in 0 until regionHeight) {
+                val src = y * regionWidth
+                val dst = (regionTop + y) * width + regionLeft
+                for (x in 0 until regionWidth) {
+                    val v = regionBuffer[src + x]
+                    if ((v.toInt() and 0xFF) != transparentIndex) canvas[dst + x] = v
+                }
+            }
+        }
     }
 
     /**
@@ -662,13 +753,12 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
      *
      * @param toleranceWeighted batas [weightedDistance] antara warna asli dan warna kanvas agar piksel dianggap tak berubah
      *        (0 = hanya indeks yang sama persis); lihat [GifTolerance.weighted].
-     * @param spatialWeighted batas [weightedDistance] untuk pemakaian ulang warna piksel KIRI (kompres lossy, Batch 118): bila warna
-     *        asli cukup dekat dgn warna yang tampil di kiri, indeks kiri dipakai lagi sehingga barisan indeks sama memanjang dan
-     *        LZW memampatkannya jauh lebih kecil (0 = mati); lihat [GifTolerance.weighted].
+     * @param relaxed mode longgar (Kompres, Batch 118-119): toleransi diskalakan oleh keaktifan tekstur sumber (0,55x rata .. 1,5x
+     *        bertekstur) dan perubahan TERISOLASI yang jaraknya <= 1,8x toleransi ditahan; hasil paralel tetap == berurutan.
      * @return false bila tidak ada piksel yang berubah (region tak valid); true bila ada.
      */
-    fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true, spatialWeighted: Int = 0): Boolean =
-        quantizeParallel(argb, toleranceWeighted, dither, null, 1, spatialWeighted)
+    fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true, relaxed: Boolean = false): Boolean =
+        quantizeParallel(argb, toleranceWeighted, dither, null, 1, relaxed)
 
     /**
      * Sama dengan [quantize] tetapi baris dibagi ke [bands] pita yang dikerjakan paralel oleh [executor] (Batch 115). Hasilnya
@@ -682,19 +772,19 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
         dither: Boolean,
         executor: ExecutorService?,
         bands: Int,
-        spatialWeighted: Int = 0
+        relaxed: Boolean = false
     ): Boolean {
         require(argb.size >= width * height) { "argb smaller than width*height" }
         val bandCount = if (executor == null) 1 else bands.coerceIn(1, minOf(MAX_BANDS, height))
         if (bandCount <= 1 || executor == null) {
-            quantizeBand(argb, 0, height, toleranceWeighted, dither, spatialWeighted, bandBounds[0])
+            quantizeBand(argb, 0, height, toleranceWeighted, dither, relaxed, bandBounds[0])
         } else {
             val tasks = ArrayList<Callable<Unit>>(bandCount)
             for (b in 0 until bandCount) {
                 val y0 = height * b / bandCount
                 val y1 = height * (b + 1) / bandCount
                 val bounds = bandBounds[b]
-                tasks.add(Callable { quantizeBand(argb, y0, y1, toleranceWeighted, dither, spatialWeighted, bounds) })
+                tasks.add(Callable { quantizeBand(argb, y0, y1, toleranceWeighted, dither, relaxed, bounds) })
             }
             // get() meneruskan galat pita (ExecutionException) ke pemanggil dan menjamin visibilitas tulisan pita.
             for (f in executor.invokeAll(tasks)) f.get()
@@ -727,7 +817,7 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
     }
 
     /** Memproses baris [y0, y1); batas piksel berubah ditulis ke [bounds] (minX, maxX, minY, maxY; maxX = -1 bila tak ada). */
-    private fun quantizeBand(argb: IntArray, y0: Int, y1: Int, toleranceWeighted: Int, dither: Boolean, spatialWeighted: Int, bounds: IntArray) {
+    private fun quantizeBand(argb: IntArray, y0: Int, y1: Int, toleranceWeighted: Int, dither: Boolean, relaxed: Boolean, bounds: IntArray) {
         val unset = transparentIndex
         var minX = width
         var maxX = -1
@@ -745,20 +835,23 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
                 val rr = clamp255(r + d)
                 val gg = clamp255(g + d)
                 val bb = clamp255(b + d)
-                var target = lut[((rr shr 3) shl 11) or ((gg shr 2) shl 5) or (bb shr 3)].toInt() and 0xFF
-                if (spatialWeighted > 0 && x > 0) {
-                    // Pemakaian ulang warna kiri (hanya baris yang sama => pita tetap saling bebas, hasil paralel == berurutan).
-                    val left = canvas[i - 1].toInt() and 0xFF
-                    if (left != unset && left != target &&
-                        weightedDistance(r - paletteR[left], g - paletteG[left], b - paletteB[left]) <= spatialWeighted
-                    ) {
-                        target = left
-                    }
-                }
+                val target = lut[((rr shr 3) shl 11) or ((gg shr 2) shl 5) or (bb shr 3)].toInt() and 0xFF
                 val cur = canvas[i].toInt() and 0xFF
                 var keep = cur == target
                 if (!keep && cur != unset) {
-                    keep = weightedDistance(r - paletteR[cur], g - paletteG[cur], b - paletteB[cur]) <= toleranceWeighted
+                    val dist = weightedDistance(r - paletteR[cur], g - paletteG[cur], b - paletteB[cur])
+                    // Mode longgar (Kompres, Batch 118): toleransi mengikuti keaktifan tekstur lokal (area rata diperketat agar tak
+                    // ada bercak/pita, area bertekstur dilonggarkan karena galat tak terlihat) dari piksel SUMBER (tak berubah antar
+                    // pita => hasil paralel == berurutan).
+                    val tol = if (relaxed) maskedTolerance(argb, i, x, y, toleranceWeighted) else toleranceWeighted
+                    keep = dist <= tol
+                    if (relaxed && !keep && dist <= tol * ISOLATED_NUM / ISOLATED_DEN && x > 0 && x < width - 1 &&
+                        (delta[i - 1].toInt() and 0xFF) == unset && staysWithin(argb[i + 1], canvas[i + 1], tol)
+                    ) {
+                        // Perubahan TERISOLASI (kiri ditahan, kanan akan ditahan) dan kecil: ditahan juga, sehingga barisan
+                        // transparan tak terpotong satu piksel (hanya baris yang sama => pita tetap bebas).
+                        keep = true
+                    }
                 }
                 if (keep) {
                     delta[i] = unset.toByte()
@@ -777,6 +870,32 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
         bounds[BOUND_MAX_X] = maxX
         bounds[BOUND_MIN_Y] = minY
         bounds[BOUND_MAX_Y] = maxY
+    }
+
+    /** Toleransi [base] diskalakan oleh keaktifan tekstur piksel ke-[i] (selisih ke kanan + bawah pada piksel sumber). */
+    private fun maskedTolerance(argb: IntArray, i: Int, x: Int, y: Int, base: Int): Int {
+        val p = argb[i]
+        var act = 0
+        if (x < width - 1) act += channelDifference(p, argb[i + 1])
+        if (y < height - 1) act += channelDifference(p, argb[i + width])
+        val index = if (act > MASK_ACTIVITY_MAX) MASK_ACTIVITY_MAX else act
+        return (base.toLong() * MASK_SCALE[index] shr MASK_SHIFT).toInt()
+    }
+
+    private fun channelDifference(a: Int, b: Int): Int =
+        Math.abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)) +
+            Math.abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)) +
+            Math.abs((a and 0xFF) - (b and 0xFF))
+
+    /** True bila warna asli [argbPixel] masih dalam [toleranceWeighted] terhadap warna kanvas [canvasIndex] (bukan piksel belum tergambar). */
+    private fun staysWithin(argbPixel: Int, canvasIndex: Byte, toleranceWeighted: Int): Boolean {
+        val c = canvasIndex.toInt() and 0xFF
+        if (c == transparentIndex) return false
+        return weightedDistance(
+            ((argbPixel shr 16) and 0xFF) - paletteR[c],
+            ((argbPixel shr 8) and 0xFF) - paletteG[c],
+            (argbPixel and 0xFF) - paletteB[c]
+        ) <= toleranceWeighted
     }
 
     /** Tabel warna 5-6-5 bit -> indeks palet terdekat (pusat sel), dihitung sekali. */
@@ -820,6 +939,22 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
          * agar tak ada pengakses publik yang membocorkan array (MS_EXPOSE_REP, run #55).
          */
         private val DITHER = IntArray(BAYER_4X4.size) { Math.round((BAYER_4X4[it] - 7.5) * 0.7).toInt() }
+
+        /** Keaktifan tekstur (jumlah selisih kanal ke kanan + bawah) dijepit ke 0..40; skala toleransi 0,55 (rata) .. 1,50 (bertekstur). */
+        const val MASK_ACTIVITY_MAX = 40
+        const val MASK_SHIFT = 8
+        private const val MASK_SCALE_FLAT = 0.55
+        private const val MASK_SCALE_RANGE = 0.95
+
+        /** Pengali toleransi TERBOBOT (jarak kuadrat) per keaktifan, titik tetap 8 bit: (0,55 + 0,95 a/40)^2 * 256. */
+        private val MASK_SCALE = IntArray(MASK_ACTIVITY_MAX + 1) {
+            val scale = MASK_SCALE_FLAT + MASK_SCALE_RANGE * it / MASK_ACTIVITY_MAX
+            Math.round(scale * scale * (1 shl MASK_SHIFT)).toInt()
+        }
+
+        /** Perubahan terisolasi ditahan bila jaraknya <= toleransi * 13/4 (= (1,8)^2 dalam jarak kuadrat). */
+        const val ISOLATED_NUM = 13
+        const val ISOLATED_DEN = 4
     }
 }
 
@@ -845,6 +980,6 @@ object GifTolerance {
         return 3 * t * t
     }
 
-    /** Batas jarak terbobot pemakaian ulang warna kiri untuk selisih euclid [euclid] (<= 0 -> 0 = mati). */
-    fun spatialWeighted(euclid: Int): Int = if (euclid <= 0) 0 else 3 * euclid * euclid
+    /** Batas jarak terbobot LZW lossy untuk selisih euclid [euclid] (<= 0 -> 0 = mati). */
+    fun lossyWeighted(euclid: Int): Int = if (euclid <= 0) 0 else 3 * euclid * euclid
 }

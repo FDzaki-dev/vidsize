@@ -1,5 +1,20 @@
 # Changelog
 
+## Batch 118: Video ke GIF — hierarki layar (satu tombol konfirmasi) + Kompres yang benar-benar memangkas ukuran + 10 temuan SpotBugs run #58
+
+User (setelah v117): "udah asal jiplak, gak jelas pulak hierarki nya. masa tombol konfirmasi ada 2, diatas dan bawah?!!" dan "fitur kompres di app gak berasa kompresi nya dibanding kompetitor yang 70% aja udah berasa pemangkasan ukuran GIF nya".
+
+**Perubahan (5 berkas kode):**
+- `MainActivity.kt` (`GifScreen`): tombol "Simpan GIF" bawah dihapus; konfirmasi hanya centang kanan atas (redup bila belum bisa simpan, haptic `LongPress`). Kartu hasil di paling atas (ukuran besar, `NxN • kualitas • Kompres • frame`, lokasi, peringatan > 13 MB merah, Bagikan/Buka di Galeri/Detail) + gulir ke atas otomatis (`GifResultSummary`). Paragraf padat -> satu baris "~N frame • X dtk" + satu petunjuk. Panel Simpan: "Oke" tombol terisi; catatan oranye + slider hanya saat Kompres aktif; slider "Kualitas kompres N%" + keterangan arah.
+- `GifEncoder.kt`: `GifQualityProfile.of` dirombak: Kompres p<100 -> level toleransi + round(1+1,3x), `spatialTolerance` = round(4+4(x-1)) euclid, palet 255/127/63/31 (p>=85/60/35/lebih kecil), dither selalu mati; x=(100-p)/10. `GifFrameQuantizer.quantize/quantizeParallel(..., spatialWeighted)`: pakai ulang indeks warna piksel KIRI bila jarak terbobot <= batas (hanya baris yang sama; paralel == berurutan). `GifTolerance` 12 -> 16 level (2..60) + `spatialWeighted(euclid)`.
+- `GifExporter.kt`: meneruskan `profile.spatialWeighted`; `check(pool.offer(..))` (SpotBugs RV_RETURN_VALUE_IGNORED); galat codec dicatat lewat `CrashLogger.logRaw("error", ...)` dengan `Outcome.Failed.rawStackTrace`.
+- `VideoFrameDecoder.kt`: `FrameTargetCursor` menyalin array target; `YuvPlanes` y/u/v `@JvmField`; `Outcome.Failed` menyimpan `rawStackTrace: String` (bukan `Throwable`) — refaktor 9 temuan EI_EXPOSE_REP/REP2.
+- `GifEncoderTest.kt`: 12 -> 13 tes (pemetaan profil baru, kompres spasial memperkecil berkas + galat terbatas, paralel == berurutan dgn spasial, tabel toleransi 16 level).
+
+**Ukur (klip gerak 156 frame 440x440, potongan rekaman layar aplikasi pembanding; Standar):** Kompres mati 5,57 MB; 90% 3,42 MB (-39%); 70% 2,22 MB (-60%, PSNR 33,7 dB vs 37,2 dB tanpa kompres); 50% 1,61 MB (-71%); 10% 1,11 MB (-80%). Kompres 70% lama (v117): 4,61 MB (-17%) karena hanya +1 level toleransi + palet 127 dengan dither tetap menyala.
+
+**Verifikasi:** kotlinc 0 galat; 28 tes lulus (13 + 15; pengganti JUnit buatan sendiri); detekt 0 (7 berkas; `MainActivity.kt` hanya parse); kurung `MainActivity.kt` seimbang. NOT VERIFIED: Gradle/Compose, SpotBugs, lintDebug, ArchUnit, rasio ukuran pada video asli, tata letak + haptic di HP, kualitas gambar Kompres kuat.
+
 ## Batch 117: Video ke GIF — layout meniru pembanding + batas 13 MB jadi peringatan (kualitas pilihan user tak pernah diturunkan otomatis)
 
 User (setelah v116): "1. minimal layout dimiripin lah, biar muscle memory gw kepakai 2. batas lock 13 MB ganti aja jadi warning biasa. jangan sok inisiatif turunin kualitas GIF dibawah ambang batas yang dipilih user!!"

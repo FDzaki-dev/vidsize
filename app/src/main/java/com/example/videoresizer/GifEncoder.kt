@@ -64,34 +64,58 @@ enum class GifQuality(
 }
 
 /**
- * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115). Pemetaan persen kompres -> kekuatan `s = (100 - persen) / 90`
- * (100% = tanpa kompres tambahan, 10% = paling agresif): [level] naik 0..4, palet dibatasi 255/127/63/31 warna (jumlah + 1 indeks
- * transparan = pangkat dua, jadi kode LZW benar-benar lebih pendek), dithering mati bila `s >= 0,75`. Seluruh nilai ditentukan
- * pilihan user dan TETAP selama encoding (Batch 117).
+ * Parameter encoder hasil [GifQuality] + pilihan "Kompres" (Batch 115; dirombak Batch 118 karena Kompres 70% lama hanya memangkas
+ * ~17% ukuran, tak terasa dibanding aplikasi pembanding). Persen kompres `p` (10..100; 100 = sama dengan Kompres mati) dipetakan
+ * ke empat tuas lossy yang SEMUANYA ditentukan pilihan user dan TETAP selama encoding (Batch 117):
+ * 1. [level] toleransi delta antar frame naik `round(1 + 1,3 x)` langkah (x = (100 - p) / 10), dijumlah dgn level kualitas;
+ * 2. [spatialTolerance] (euclid RGB) pemakaian ulang warna piksel kiri `4 + 4 (x - 1)`: memanjangkan barisan indeks sama sehingga
+ *    LZW memampatkannya jauh lebih kecil (tuas terkuat; mirip `--lossy` pada alat GIF lazim);
+ * 3. palet dibatasi 255/127/63/31 warna (jumlah + 1 indeks transparan = pangkat dua, kode LZW lebih pendek);
+ * 4. dithering SELALU mati bila p < 100 (pola dither membuat tiap baris unik dan LZW nyaris tak memampatkannya).
+ * Resolusi dan FPS tak pernah disentuh Kompres: keduanya hanya berubah lewat pilihan user.
  */
 class GifQualityProfile private constructor(
     val paletteColors: Int,
     val dither: Boolean,
-    val level: Int
+    val level: Int,
+    val spatialTolerance: Int
 ) {
+    /** Batas jarak terbobot pemakaian ulang warna kiri untuk [GifFrameQuantizer.quantize] (0 = mati). */
+    val spatialWeighted: Int get() = GifTolerance.spatialWeighted(spatialTolerance)
+
     companion object {
         const val MIN_COMPRESS_PERCENT = 10
         const val MAX_COMPRESS_PERCENT = 100
-        private const val COMPRESS_EXTRA_LEVELS = 4
 
-        /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100. */
+        /** Langkah persen per satuan kekuatan `x` (x = (100 - p) / 10). */
+        private const val PERCENT_PER_STEP = 10.0
+        private const val LEVELS_FIRST_STEP = 1.0
+        private const val LEVELS_PER_STEP = 1.3
+        private const val SPATIAL_FIRST_STEP = 4.0
+        private const val SPATIAL_PER_STEP = 4.0
+
+        /** Ambang persen (inklusif) -> batas palet; di bawah semuanya 31. */
+        private const val PALETTE_255_FROM = 85
+        private const val PALETTE_127_FROM = 60
+        private const val PALETTE_63_FROM = 35
+
+        /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100 (100 = tanpa kompres tambahan). */
         fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile {
             val percent = compressPercent?.coerceIn(MIN_COMPRESS_PERCENT, MAX_COMPRESS_PERCENT)
-            val strength = if (percent == null) 0.0 else (MAX_COMPRESS_PERCENT - percent) / (MAX_COMPRESS_PERCENT - MIN_COMPRESS_PERCENT).toDouble()
-            val extraLevels = Math.round(strength * COMPRESS_EXTRA_LEVELS).toInt()
+            if (percent == null || percent >= MAX_COMPRESS_PERCENT) {
+                return GifQualityProfile(quality.paletteColors, quality.dither, quality.level, 0)
+            }
+            val x = (MAX_COMPRESS_PERCENT - percent) / PERCENT_PER_STEP
+            val extraLevels = Math.round(LEVELS_FIRST_STEP + LEVELS_PER_STEP * x).toInt()
+            val spatial = Math.round(SPATIAL_FIRST_STEP + SPATIAL_PER_STEP * (x - 1.0)).toInt().coerceAtLeast(1)
             val paletteCap = when {
-                strength < 0.25 -> 255
-                strength < 0.5 -> 127
-                strength < 0.75 -> 63
+                percent >= PALETTE_255_FROM -> 255
+                percent >= PALETTE_127_FROM -> 127
+                percent >= PALETTE_63_FROM -> 63
                 else -> 31
             }
             val level = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL)
-            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), quality.dither && strength < 0.75, level)
+            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), false, level, spatial)
         }
     }
 }
@@ -638,10 +662,13 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
      *
      * @param toleranceWeighted batas [weightedDistance] antara warna asli dan warna kanvas agar piksel dianggap tak berubah
      *        (0 = hanya indeks yang sama persis); lihat [GifTolerance.weighted].
+     * @param spatialWeighted batas [weightedDistance] untuk pemakaian ulang warna piksel KIRI (kompres lossy, Batch 118): bila warna
+     *        asli cukup dekat dgn warna yang tampil di kiri, indeks kiri dipakai lagi sehingga barisan indeks sama memanjang dan
+     *        LZW memampatkannya jauh lebih kecil (0 = mati); lihat [GifTolerance.weighted].
      * @return false bila tidak ada piksel yang berubah (region tak valid); true bila ada.
      */
-    fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true): Boolean =
-        quantizeParallel(argb, toleranceWeighted, dither, null, 1)
+    fun quantize(argb: IntArray, toleranceWeighted: Int, dither: Boolean = true, spatialWeighted: Int = 0): Boolean =
+        quantizeParallel(argb, toleranceWeighted, dither, null, 1, spatialWeighted)
 
     /**
      * Sama dengan [quantize] tetapi baris dibagi ke [bands] pita yang dikerjakan paralel oleh [executor] (Batch 115). Hasilnya
@@ -654,19 +681,20 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
         toleranceWeighted: Int,
         dither: Boolean,
         executor: ExecutorService?,
-        bands: Int
+        bands: Int,
+        spatialWeighted: Int = 0
     ): Boolean {
         require(argb.size >= width * height) { "argb smaller than width*height" }
         val bandCount = if (executor == null) 1 else bands.coerceIn(1, minOf(MAX_BANDS, height))
         if (bandCount <= 1 || executor == null) {
-            quantizeBand(argb, 0, height, toleranceWeighted, dither, bandBounds[0])
+            quantizeBand(argb, 0, height, toleranceWeighted, dither, spatialWeighted, bandBounds[0])
         } else {
             val tasks = ArrayList<Callable<Unit>>(bandCount)
             for (b in 0 until bandCount) {
                 val y0 = height * b / bandCount
                 val y1 = height * (b + 1) / bandCount
                 val bounds = bandBounds[b]
-                tasks.add(Callable { quantizeBand(argb, y0, y1, toleranceWeighted, dither, bounds) })
+                tasks.add(Callable { quantizeBand(argb, y0, y1, toleranceWeighted, dither, spatialWeighted, bounds) })
             }
             // get() meneruskan galat pita (ExecutionException) ke pemanggil dan menjamin visibilitas tulisan pita.
             for (f in executor.invokeAll(tasks)) f.get()
@@ -699,7 +727,7 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
     }
 
     /** Memproses baris [y0, y1); batas piksel berubah ditulis ke [bounds] (minX, maxX, minY, maxY; maxX = -1 bila tak ada). */
-    private fun quantizeBand(argb: IntArray, y0: Int, y1: Int, toleranceWeighted: Int, dither: Boolean, bounds: IntArray) {
+    private fun quantizeBand(argb: IntArray, y0: Int, y1: Int, toleranceWeighted: Int, dither: Boolean, spatialWeighted: Int, bounds: IntArray) {
         val unset = transparentIndex
         var minX = width
         var maxX = -1
@@ -717,7 +745,16 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
                 val rr = clamp255(r + d)
                 val gg = clamp255(g + d)
                 val bb = clamp255(b + d)
-                val target = lut[((rr shr 3) shl 11) or ((gg shr 2) shl 5) or (bb shr 3)].toInt() and 0xFF
+                var target = lut[((rr shr 3) shl 11) or ((gg shr 2) shl 5) or (bb shr 3)].toInt() and 0xFF
+                if (spatialWeighted > 0 && x > 0) {
+                    // Pemakaian ulang warna kiri (hanya baris yang sama => pita tetap saling bebas, hasil paralel == berurutan).
+                    val left = canvas[i - 1].toInt() and 0xFF
+                    if (left != unset && left != target &&
+                        weightedDistance(r - paletteR[left], g - paletteG[left], b - paletteB[left]) <= spatialWeighted
+                    ) {
+                        target = left
+                    }
+                }
                 val cur = canvas[i].toInt() and 0xFF
                 var keep = cur == target
                 if (!keep && cur != unset) {
@@ -793,15 +830,21 @@ class GifFrameQuantizer(palette: IntArray, private val width: Int, private val h
  */
 object GifTolerance {
     /** Jumlah level toleransi (isi [TOLERANCES]). */
-    const val LEVEL_COUNT = 12
+    const val LEVEL_COUNT = 16
     const val MAX_LEVEL = LEVEL_COUNT - 1
 
-    /** Toleransi euclid RGB per level (derau kamera ~2-6; di atas ~30 ghosting mulai terlihat). */
-    private val TOLERANCES = intArrayOf(2, 4, 6, 8, 10, 12, 15, 18, 22, 26, 30, 34)
+    /**
+     * Toleransi euclid RGB per level (derau kamera ~2-6; di atas ~30 ghosting mulai terlihat). Level 12-15 (Batch 118) hanya
+     * dicapai lewat Kompres kuat atau Kualitas Rendah + Kompres; ghosting jelas = harga yang dipilih user.
+     */
+    private val TOLERANCES = intArrayOf(2, 4, 6, 8, 10, 12, 15, 18, 22, 26, 30, 34, 40, 46, 52, 60)
 
     /** Toleransi terbobot (3 x euclid^2) untuk [GifFrameQuantizer.quantize]; [level] dijepit ke 0..[MAX_LEVEL]. */
     fun weighted(level: Int): Int {
         val t = TOLERANCES[level.coerceIn(0, MAX_LEVEL)]
         return 3 * t * t
     }
+
+    /** Batas jarak terbobot pemakaian ulang warna kiri untuk selisih euclid [euclid] (<= 0 -> 0 = mati). */
+    fun spatialWeighted(euclid: Int): Int = if (euclid <= 0) 0 else 3 * euclid * euclid
 }

@@ -87,6 +87,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -5494,6 +5495,14 @@ private data class GifResultDetail(
     val frames: Int
 )
 
+/** Batch 118: isi kartu hasil GIF di atas layar (ukuran besar -> spesifikasi -> lokasi -> peringatan opsional), menggantikan satu kalimat panjang. */
+private data class GifResultSummary(
+    val sizeText: String,
+    val specText: String,
+    val locationText: String,
+    val warning: String?
+)
+
 /** Batch 117: baris radio (lingkaran + label) ala panel Simpan aplikasi pembanding; seluruh baris bisa diketuk. */
 @Composable
 private fun SaveRadioRow(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -5571,6 +5580,7 @@ private fun GifScreen(
     var showSaveSheet by remember { mutableStateOf(false) }
     var resultDetail by remember { mutableStateOf<GifResultDetail?>(null) }
     var showResultDetail by remember { mutableStateOf(false) }
+    var resultSummary by remember { mutableStateOf<GifResultSummary?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var resultFile by remember { mutableStateOf<File?>(null) }
@@ -5615,6 +5625,7 @@ private fun GifScreen(
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         resultFile = null
+        resultSummary = null
         galleryUri = null
         message = null
         scope.launch {
@@ -5729,6 +5740,10 @@ private fun GifScreen(
     // VideoPickerScreen can render on top without unmounting this screen.
     // Batch 102: state gulir diangkat supaya seretan di header ikut menggulir halaman.
     val gifScrollState = rememberScrollState()
+    // Batch 118: kartu hasil ada di ATAS (hierarki: hasil -> pratinjau -> pengaturan); gulir ke atas otomatis saat hasil baru muncul.
+    LaunchedEffect(resultSummary) {
+        if (resultSummary != null) gifScrollState.animateScrollTo(0)
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize().themeBackdrop(rememberThemeBackdrop()),
@@ -5738,19 +5753,24 @@ private fun GifScreen(
                 onBack = { if (isProcessing) showExitWhileProcessingConfirm = true else onBack() },
                 scrollState = gifScrollState,
                 // Batch 117 (meniru pembanding): centang di kanan atas = lanjut ke Simpan (FPS tinggi -> dialog Perhatian dulu).
+                // Batch 118: INI SATU-SATUNYA tombol konfirmasi (tombol "Simpan GIF" kembar di bawah dihapus); redup bila belum bisa
+                // disimpan; haptic kuat (LongPress) karena ini aksi konfirmasi.
                 actions = {
                     if (selectedUri != null && durationMs > 0 && !isProcessing) {
+                        val canSave = endMs > startMs && estimatedFrames > 0 && !framesTooMany
                         DepthIconButton(
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (endMs > startMs && estimatedFrames > 0 && !framesTooMany) {
+                                if (canSave) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     if (fps >= HIGH_FPS_WARNING_THRESHOLD) showHighFpsWarning = true else showSaveSheet = true
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             },
                             size = 42.dp,
-                            modifier = Modifier.padding(end = 8.dp)
+                            modifier = Modifier.padding(end = 8.dp).alpha(if (canSave) 1f else 0.4f)
                         ) {
-                            Icon(Icons.Filled.Check, contentDescription = "Lanjut ke Simpan")
+                            Icon(Icons.Filled.Check, contentDescription = "Simpan GIF")
                         }
                     }
                 }
@@ -5777,6 +5797,36 @@ private fun GifScreen(
                 // smart-cast it from the null-check in the `if` above.
                 val currentUri = selectedUri
                 if (currentUri != null) {
+                // Batch 118: hasil di paling atas; ukuran file = angka terbesar, aksi (Bagikan utama) tepat di bawahnya.
+                val summary = resultSummary
+                val savedGifFile = resultFile
+                if (summary != null && savedGifFile != null) {
+                    val savedGalleryUri = galleryUri
+                    DepthCard(shape = MaterialTheme.shapes.large) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("GIF selesai", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            Text(summary.sizeText, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(summary.specText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(summary.locationText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            summary.warning?.let { warn ->
+                                Text(warn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
+                                Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); shareGifFile(context, savedGifFile) }) { Text("Bagikan") }
+                                if (savedGalleryUri != null) {
+                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri") }
+                                }
+                                if (resultDetail != null) {
+                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail") }
+                                }
+                            }
+                        }
+                    }
+                }
                 VideoEditorPreview(
                     uri = currentUri,
                     sourceWidth = sourceWidth,
@@ -5806,15 +5856,29 @@ private fun GifScreen(
                     }
                 )
 
-                Text(
-                    if (framesTooMany) {
-                        "Perkiraan: ~$estimatedFrames frame — terlalu banyak untuk fps ini. Persingkat rentang trim, atau turunkan fps."
-                    } else {
-                        "Perkiraan: ~$estimatedFrames frame dari ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} detik klip. Ketuk centang (kanan atas) untuk memilih resolusi, kualitas dan Kompres. Kualitas dan resolusi pilihan Anda tidak diturunkan otomatis; ukuran di atas 13 MB hanya diberi peringatan."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Batch 118: dua tingkat yang jelas (angka utama + satu petunjuk), bukan satu paragraf padat; peringatan terpisah (merah).
+                if (framesTooMany) {
+                    Text(
+                        "~$estimatedFrames frame: terlalu banyak untuk FPS ini. Persingkat rentang trim atau turunkan FPS.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "~$estimatedFrames frame \u2022 ${String.format(java.util.Locale.US, "%.1f", clipSeconds)} dtk",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            "Ketuk \u2713 di kanan atas untuk memilih resolusi, kualitas, dan Kompres.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
                 if (isProcessing) {
                     // Batch 117 (meniru pembanding): dialog "Memproses..." = bar, persen di kiri, "Batal" di kanan.
@@ -5855,6 +5919,7 @@ private fun GifScreen(
                             resultFile = null
                             galleryUri = null
                             resultDetail = null
+                            resultSummary = null
                             showResultDetail = false
                             val outFile = File(context.cacheDir, "gif_${UUID.randomUUID()}.gif")
                             activeJob = scope.launch {
@@ -5903,18 +5968,23 @@ private fun GifScreen(
                                         )
                                         val sizeMb = String.format(java.util.Locale.US, "%.1f", result.sizeBytes / 1_000_000.0)
                                         // Batch 117: ukuran > 13 MB = peringatan biasa; kualitas/resolusi tak pernah diturunkan otomatis.
-                                        val shrunkNote = if (result.exceedsSizeWarning) {
-                                            " Peringatan: ukuran $sizeMb MB melebihi 13 MB; kualitas dan resolusi tidak diturunkan otomatis (turunkan resolusi/FPS atau aktifkan Kompres bila perlu)."
-                                        } else {
-                                            ""
-                                        }
-                                        val compressNote = if (compressEnabled) ", kompres ${compressPercent.roundToInt()}%" else ""
-                                        val detail = "${result.width}x${result.height}, kualitas ${gifQuality.label}$compressNote, $sizeMb MB, ${result.frameCount} frame"
-                                        message = if (publicUri != null) {
-                                            "Selesai. GIF ($detail) tersimpan di Galeri > Pictures > VideoResizer.$shrunkNote"
-                                        } else {
-                                            "GIF selesai dibuat ($detail), tapi gagal disalin ke galeri publik. Tetap tersedia lewat tombol Share di bawah.$shrunkNote"
-                                        }
+                                        // Batch 118: hasil tampil sebagai kartu terstruktur di atas layar (bukan satu kalimat panjang).
+                                        val compressNote = if (compressEnabled) " \u2022 Kompres ${compressPercent.roundToInt()}%" else ""
+                                        resultSummary = GifResultSummary(
+                                            sizeText = "$sizeMb MB",
+                                            specText = "${result.width}\u00D7${result.height} \u2022 ${gifQuality.label}$compressNote \u2022 ${result.frameCount} frame",
+                                            locationText = if (publicUri != null) {
+                                                "Tersimpan di Galeri \u203A Pictures \u203A VideoResizer"
+                                            } else {
+                                                "Gagal disalin ke galeri publik; tetap tersedia lewat Bagikan."
+                                            },
+                                            warning = if (result.exceedsSizeWarning) {
+                                                "Melebihi 13 MB. Resolusi dan kualitas tidak diturunkan otomatis; turunkan resolusi/FPS atau perkecil persen Kompres."
+                                            } else {
+                                                null
+                                            }
+                                        )
+                                        message = null
                                         // Studio history entry (Batch 12).
                                         // thumbnailPath deliberately points
                                         // at the GIF file itself rather than
@@ -5956,16 +6026,7 @@ private fun GifScreen(
                                 }
                             }
                     }
-                    Button(
-                        onClick = {
-                            // Batch 117: sama dgn centang kanan atas: FPS tinggi -> dialog "Perhatian" dulu, lalu panel Simpan.
-                            if (fps >= HIGH_FPS_WARNING_THRESHOLD) showHighFpsWarning = true else showSaveSheet = true
-                        },
-                        enabled = endMs > startMs && estimatedFrames > 0 && !framesTooMany,
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
-                    ) {
-                        Text("Simpan GIF")
-                    }
+                    // Batch 118: tombol "Simpan GIF" kembar di sini DIHAPUS; konfirmasi hanya lewat centang kanan atas (ToolTopBar.actions).
                     if (showHighFpsWarning) {
                         AlertDialog(
                             onDismissRequest = { showHighFpsWarning = false },
@@ -6043,26 +6104,33 @@ private fun GifScreen(
                                     Spacer(Modifier.width(10.dp))
                                     Text("Kompres", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                 }
-                                Text(
-                                    "Ukuran file GIF dan kualitas berkurang",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                // Batch 118: catatan + slider hanya muncul saat Kompres aktif (dulu catatan oranye tampil walau Kompres mati);
+                                // label slider dibedakan dari grup radio "Kualitas" di atasnya; arah slider dijelaskan (kiri = file lebih kecil).
                                 if (compressEnabled) {
+                                    Text(
+                                        "Ukuran file GIF dan kualitas berkurang",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Kualitas", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text("${compressPercent.roundToInt()}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Kualitas kompres", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${compressPercent.roundToInt()}%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                     DepthSlider(
                                         value = compressPercent,
                                         onValueChange = { compressPercent = it },
                                         valueRange = GifQualityProfile.MIN_COMPRESS_PERCENT.toFloat()..GifQualityProfile.MAX_COMPRESS_PERCENT.toFloat(),
                                         enabled = true
+                                    )
+                                    Text(
+                                        "Geser ke kiri = berkas makin kecil, gambar makin kasar. Resolusi dan FPS tidak berubah.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -6071,7 +6139,8 @@ private fun GifScreen(
                                         onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showSaveSheet = false },
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) { Text("Batal", fontWeight = FontWeight.Bold) }
-                                    OutlinedButton(
+                                    // Batch 118: "Oke" = aksi utama (terisi), "Batal" tetap outline: hierarki tombol jelas.
+                                    Button(
                                         onClick = { showSaveSheet = false; startExport() },
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) { Text("Oke", fontWeight = FontWeight.Bold) }
@@ -6083,28 +6152,6 @@ private fun GifScreen(
 
                 message?.let { msg ->
                     Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
-                }
-
-                if (resultFile != null) {
-                    // Local val capture instead of !!, same convention as
-                    // the rest of this file (see the comment on
-                    // `currentUri` above).
-                    val savedGifFile = resultFile
-                    val savedGalleryUri = galleryUri
-                    if (savedGifFile != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareGifFile(context, savedGifFile) }) { Text("Bagikan") }
-                            if (savedGalleryUri != null) {
-                                OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri") }
-                            }
-                            if (resultDetail != null) {
-                                OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail") }
-                            }
-                        }
-                    }
                 }
                 }
             }

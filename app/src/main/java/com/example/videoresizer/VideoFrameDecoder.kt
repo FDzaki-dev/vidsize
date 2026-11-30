@@ -8,6 +8,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.nio.ByteBuffer
 
 /**
@@ -26,21 +28,24 @@ fun interface DecodedFrameSink {
  * frame terakhir ber-pts <= t + [toleranceUs] (toleransi menyerap pembulatan milidetik target, mis. 33,333 ms -> 33 ms, supaya
  * target tidak jatuh satu frame terlalu awal). Murni (tanpa Android), diuji JVM.
  */
-class FrameTargetCursor(private val targetsUs: LongArray, private val toleranceUs: Long) {
+class FrameTargetCursor(targetsUs: LongArray, private val toleranceUs: Long) {
+    /** Salinan privat: array milik pemanggil tak tersimpan/terbagi (SpotBugs EI_EXPOSE_REP2, run #58). */
+    private val targets: LongArray = targetsUs.copyOf()
+
     /** Indeks target berikutnya yang belum dilayani. */
     var next: Int = 0
         private set
 
     val remaining: Int
-        get() = targetsUs.size - next
+        get() = targets.size - next
 
     val done: Boolean
-        get() = next >= targetsUs.size
+        get() = next >= targets.size
 
     /** Jumlah target (mulai dari [next]) yang dilayani frame SEBELUMNYA ketika frame ber-pts [arrivingPts] tiba. */
     fun dueBefore(arrivingPts: Long): Int {
         var n = 0
-        while (next + n < targetsUs.size && targetsUs[next + n] + toleranceUs < arrivingPts) n++
+        while (next + n < targets.size && targets[next + n] + toleranceUs < arrivingPts) n++
         return n
     }
 
@@ -74,9 +79,11 @@ class FrameTargetCursor(private val targetsUs: LongArray, private val toleranceU
 
 /** Salinan plane YUV_420_888 satu frame (array biasa, bukan ByteBuffer langsung: akses indeks jauh lebih cepat) + stride + area crop. */
 class YuvPlanes {
-    var y: ByteArray = ByteArray(0)
-    var u: ByteArray = ByteArray(0)
-    var v: ByteArray = ByteArray(0)
+    // @JvmField: penampung buffer yang DISENGAJA mutabel dan dipakai ulang tiap frame (jalur panas); tanpa getter/setter yang
+    // "membocorkan" array (SpotBugs EI_EXPOSE_REP/REP2, run #58). Satu pemilik (decoder), tak dibagikan lintas thread.
+    @JvmField var y: ByteArray = ByteArray(0)
+    @JvmField var u: ByteArray = ByteArray(0)
+    @JvmField var v: ByteArray = ByteArray(0)
     var yRowStride: Int = 0
     var yPixelStride: Int = 1
     var uRowStride: Int = 0
@@ -317,7 +324,10 @@ object VideoFrameDecoder {
         class Unsupported(val emitted: Int, val reason: String) : Outcome()
 
         /** Galat saat decode; [emitted] target sudah dilayani sebelumnya. */
-        class Failed(val emitted: Int, val cause: Throwable) : Outcome()
+        class Failed(val emitted: Int, cause: Throwable) : Outcome() {
+            /** Stacktrace MENTAH penyebab sebagai teks: objek Throwable mutabel tak disimpan/dibocorkan (SpotBugs EI_EXPOSE_REP). */
+            val rawStackTrace: String = StringWriter().also { cause.printStackTrace(PrintWriter(it)) }.toString()
+        }
     }
 
     /** Toleransi pemilihan frame (lihat [FrameTargetCursor]): menyerap pembulatan milidetik target. */

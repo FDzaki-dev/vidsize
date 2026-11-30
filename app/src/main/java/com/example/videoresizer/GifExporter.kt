@@ -148,7 +148,8 @@ object GifExporter {
 
     /**
      * @param quality preset kualitas ([GifQuality]).
-     * @param compressPercent null = Kompres mati; 10..100 = persen kualitas kompresi ([GifQualityProfile.of]).
+     * @param compressPercent null = Kompres mati; 10..100 = persen kualitas kompresi lossy ([GifQualityProfile.of]; 70 memangkas
+     *        ~60% ukuran pada klip bergerak, Batch 118; 100 = tanpa kompres tambahan). Resolusi dan FPS tak pernah disentuh.
      * @param squareStretch true (bawaan, Batch 116) = keluaran persegi lebar x lebar dgn frame diregangkan; false = rasio tampil sumber.
      */
     fun export(
@@ -234,6 +235,7 @@ object GifExporter {
         val histogram = sample.histogram ?: return Attempt.NoFrames
         val quantizer = GifFrameQuantizer(histogram.buildPalette(profile.paletteColors), w, h)
         val tolerance = GifTolerance.weighted(profile.level) // TETAP sepanjang encoding (pilihan user)
+        val spatial = profile.spatialWeighted // pemakaian ulang warna kiri (Kompres, Batch 118); 0 = mati
         val blank = ByteArray(1) { quantizer.transparentIndex.toByte() }
 
         // (2) Produsen: decode/konversi frame -> antrean. Konsumen: kuantisasi delta -> berkas.
@@ -291,8 +293,10 @@ object GifExporter {
                     val pixels = item?.pixels
                     if (pixels != null) {
                         fetched++
-                        changed = quantizer.quantizeParallel(pixels, tolerance, profile.dither, executor, workers)
-                        pool.offer(pixels)
+                        changed = quantizer.quantizeParallel(pixels, tolerance, profile.dither, executor, workers, spatial)
+                        // Kolam berkapasitas POOL_SIZE = jumlah buffer yang beredar, jadi offer tak pernah menolak; invarian diperiksa
+                        // (hasil offer tak boleh diabaikan: SpotBugs RV_RETURN_VALUE_IGNORED_BAD_PRACTICE run #58).
+                        check(pool.offer(pixels)) { "kolam buffer penuh (invarian kapasitas terlanggar)" }
                     } else if (item != null && item.repeat) {
                         fetched++ // frame sumber sama dgn sebelumnya: valid, tak berubah
                     }
@@ -423,7 +427,12 @@ object GifExporter {
                 }
                 is VideoFrameDecoder.Outcome.Failed -> {
                     session.codecUsable = false
-                    CrashLogger.logCaught(session.context, "GifExporter.codecFailed", outcome.cause)
+                    // Teks mentah (stacktrace) apa adanya, format & retensi sama dgn logCaught (prefix "error").
+                    CrashLogger.logRaw(
+                        session.context,
+                        "error",
+                        "=== Vidsize caught-exception log ===\nTag: GifExporter.codecFailed\n\n" + outcome.rawStackTrace
+                    )
                     startIndex = outcome.emitted
                 }
             }

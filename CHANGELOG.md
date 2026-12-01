@@ -1,5 +1,17 @@
 # Changelog
 
+## Batch 128: Play pratinjau trim tak lagi tertunda (regresi Batch 127)
+
+User (setelah v127): "kenapa setiap playback selalu delay sepersekian detik?!!".
+
+**Akar masalah (dari kode):** Batch 127 membuat setiap Play dari awal potongan memanggil seek EXACT (bilas codec + decode ulang dari keyframe, puluhan-ratusan md) walaupun pratinjau sudah diparkir tepat di awal potongan (handle awal dilepas, video baru, putaran selesai): seek itu tak mengubah apa pun tetapi menunda frame pertama.
+
+**Perubahan (1 berkas kode, `MainActivity.kt`, `VideoEditorPreview`):** Play melewati seek bila posisi sudah di awal potongan (toleransi 40 md); seek EXACT hanya bila posisi di luar rentang atau `playFromTrimStart` dan belum terparkir di awal. Saat putaran selesai pratinjau langsung kembali ke awal potongan (seek EXACT selagi jeda) sehingga Play berikutnya instan. Polling kini juga berkunci `startMs`.
+
+**Sisa delay (by design):** Play pertama setelah handle AKHIR dilepas, karena pratinjau diparkir di frame akhir agar titik potong terlihat dan harus loncat ke awal.
+
+**Verifikasi:** kotlinc parse 0 galat sintaks (jumlah galat tanpa-classpath sama dgn v127: 3446); detekt 0; kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, hilangnya delay di HP.
+
 ## Batch 127: handle trim tidak lagi meleset + pratinjau trim diputar dari awal potongan
 
 User (2 Des 2026, Video ke GIF): "handle kegemukan jadi trim sering meleset" dan "preview video yang di trim tidak pernah benar-benar diputar dari awal bagian trim".

@@ -3522,7 +3522,12 @@ private fun VideoEditorPreview(
             exoPlayer.pause()
         } else {
             val pos = exoPlayer.currentPosition
-            if (playFromTrimStart || pos < startMs || pos >= endMs) seekPreview(startMs, exact = true)
+            // Batch 128 (user: "setiap playback selalu delay sepersekian detik"): seek EXACT = bilas codec + decode ulang dari keyframe
+            // (puluhan-ratusan md) sebelum frame pertama keluar. Lewati bila pratinjau SUDAH diparkir tepat di awal potongan (handle awal
+            // dilepas, putaran selesai, video baru): itu kasus tersering, dan di situ seek hanya menunda Play tanpa mengubah apa pun.
+            val parkedAtStart = kotlin.math.abs(pos - startMs) <= 40L
+            val outOfRange = pos < startMs - 40L || pos >= endMs
+            if (outOfRange || (playFromTrimStart && !parkedAtStart)) seekPreview(startMs, exact = true)
             playFromTrimStart = false
             exoPlayer.play()
         }
@@ -3532,7 +3537,7 @@ private fun VideoEditorPreview(
 
     // Poll posisi saat memutar; berhenti OTOMATIS di batas akhir potongan (dulu terus memutar melewati trim sampai video habis).
     // Batch 127: tidur hanya sampai batas akhir (maks 100 ms) agar berhenti tepat di akhir potongan, bukan terlambat hingga 100 ms.
-    LaunchedEffect(exoPlayer, isPlaying, endMs) {
+    LaunchedEffect(exoPlayer, isPlaying, startMs, endMs) {
         while (isPlaying) {
             val pos = exoPlayer.currentPosition.coerceAtLeast(0)
             playheadFraction = if (durationMs > 0) (pos.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -3540,6 +3545,8 @@ private fun VideoEditorPreview(
                 exoPlayer.pause()
                 isPlaying = false
                 playFromTrimStart = true
+                // Batch 128: kembali ke awal potongan SEKARANG (selagi jeda), sehingga Play berikutnya tak perlu seek lagi (instan).
+                seekPreview(startMs, exact = true)
                 controlsVisible = true
             } else {
                 kotlinx.coroutines.delay((endMs - pos).coerceIn(8L, 100L))

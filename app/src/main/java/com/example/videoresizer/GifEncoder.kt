@@ -4,6 +4,7 @@ import java.io.OutputStream
 import java.util.Arrays
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
+import kotlin.math.ln
 
 /**
  * Encoder GIF89a mandiri tanpa dependensi (juga tanpa dependensi ke berkas proyek lain: aturan ArchUnit "mandiri").
@@ -119,6 +120,96 @@ class GifQualityProfile private constructor(
             val level = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL)
             return GifQualityProfile(minOf(quality.paletteColors, paletteCap), false, level, true, lossy)
         }
+    }
+}
+
+/**
+ * Pemilih persen Kompres untuk mode "Target ukuran" (Batch 121). Ukuran GIF baru diketahui setelah satu encoding penuh, jadi
+ * persen dicari dgn sedikit percobaan (maks [MAX_PASSES]) memakai model ln(ukuran) ~ linear terhadap persen: interpolasi sekan dari dua
+ * percobaan terdekat ke ukuran bidik, kemiringan bawaan [DEFAULT_SLOPE] (dari ukuran klip uji) bila baru satu percobaan. Tujuan: persen
+ * TERTINGGI (kualitas terbaik) yang hasilnya <= target; selalu terjepit di antara persen layak tertinggi dan persen melebihi target
+ * terendah yang sudah diketahui (konvergen). Bila 10% pun melebihi target, hasil terbaik = percobaan terkecil dan [reached] false.
+ * Resolusi/FPS tak pernah disentuh. 100 = Kompres mati.
+ */
+class GifSizeTargetSearch(private val targetBytes: Long) {
+    /** Satu percobaan encoding: persen Kompres yang dipakai dan ukuran berkas hasilnya. */
+    class Probe(val percent: Int, val bytes: Long)
+
+    private val probes = ArrayList<Probe>()
+
+    /** Jumlah percobaan yang sudah dicatat. */
+    val passes: Int get() = probes.size
+
+    /** Catat hasil satu percobaan; mengembalikan [Probe]-nya (dipakai membandingkan dengan [best]). */
+    fun record(percent: Int, bytes: Long): Probe {
+        val probe = Probe(percent, bytes)
+        probes.add(probe)
+        return probe
+    }
+
+    /** Percobaan terbaik: persen tertinggi dgn ukuran <= target (seri: yang lebih besar); bila tak ada, ukuran terkecil. */
+    fun best(): Probe? {
+        val feasible = probes.filter { it.bytes <= targetBytes }
+        return if (feasible.isNotEmpty()) {
+            feasible.maxWithOrNull(compareBy({ it.percent }, { it.bytes }))
+        } else {
+            probes.minByOrNull { it.bytes }
+        }
+    }
+
+    /** True bila hasil terbaik memenuhi target. */
+    val reached: Boolean get() = best()?.let { it.bytes <= targetBytes } ?: false
+
+    /** Persen untuk percobaan berikutnya, atau null bila pencarian selesai. */
+    fun nextPercent(): Int? {
+        if (probes.isEmpty()) return START_PERCENT
+        val best = best() ?: return START_PERCENT
+        val feasible = best.bytes <= targetBytes
+        val finished = probes.size >= MAX_PASSES ||
+            (feasible && (best.percent >= MAX_PERCENT || best.bytes >= targetBytes * CLOSE_ENOUGH)) ||
+            (!feasible && probes.any { it.percent <= MIN_PERCENT })
+        if (finished) return null
+        // Percobaan terakhir yang diizinkan dan belum ada yang layak: coba kompres maksimum (hasil terbaik yang mungkin).
+        if (!feasible && probes.size == MAX_PASSES - 1) return MIN_PERCENT
+        val lo = probes.filter { it.bytes <= targetBytes }.maxOfOrNull { it.percent } ?: (MIN_PERCENT - 1)
+        val hi = probes.filter { it.bytes > targetBytes && it.percent > lo }.minOfOrNull { it.percent } ?: (MAX_PERCENT + 1)
+        if (lo + 1 > hi - 1) return null
+        val guess = estimate().coerceIn(lo + 1, hi - 1)
+        return guess
+    }
+
+    private fun estimate(): Int {
+        val aim = ln(targetBytes * AIM_FRACTION)
+        val byDistance = probes.sortedBy { Math.abs(ln(it.bytes.toDouble()) - aim) }
+        val ref = byDistance.first()
+        var slope = DEFAULT_SLOPE
+        if (byDistance.size >= 2) {
+            val other = byDistance[1]
+            if (other.percent != ref.percent) {
+                val measured = (ln(ref.bytes.toDouble()) - ln(other.bytes.toDouble())) / (ref.percent - other.percent)
+                if (measured in MIN_SLOPE..MAX_SLOPE) slope = measured
+            }
+        }
+        return Math.round(ref.percent + (aim - ln(ref.bytes.toDouble())) / slope).toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
+    }
+
+    companion object {
+        /** Percobaan terbanyak (tiap percobaan = satu encoding penuh). */
+        const val MAX_PASSES = 4
+        const val START_PERCENT = 70
+        const val MIN_PERCENT = GifQualityProfile.MIN_COMPRESS_PERCENT
+        const val MAX_PERCENT = GifQualityProfile.MAX_COMPRESS_PERCENT
+
+        /** Hasil layak berukuran >= bagian ini dari target dianggap cukup dekat (berhenti lebih awal). */
+        private const val CLOSE_ENOUGH = 0.85
+
+        /** Bidik sedikit di bawah target supaya galat model tak membuat percobaan berikutnya melampaui target. */
+        private const val AIM_FRACTION = 0.92
+
+        /** Kemiringan ln(ukuran) per poin persen (klip uji: 0,010 - 0,036); batas kewajaran kemiringan terukur. */
+        private const val DEFAULT_SLOPE = 0.02
+        private const val MIN_SLOPE = 0.004
+        private const val MAX_SLOPE = 0.2
     }
 }
 

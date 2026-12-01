@@ -414,6 +414,58 @@ class GifEncoderTest {
         assertEquals(3 * 16 * 16, GifQualityProfile.of(GifQuality.TINGGI, 70).lossyWeighted)
     }
 
+    private fun runTargetSearch(target: Long, size: (Int) -> Long): GifSizeTargetSearch {
+        val search = GifSizeTargetSearch(target)
+        val seen = HashSet<Int>()
+        while (true) {
+            val percent = search.nextPercent() ?: break
+            assertTrue("persen $percent dalam rentang", percent in 10..100)
+            assertTrue("persen $percent tak boleh diulang", seen.add(percent))
+            search.record(percent, size(percent))
+            assertTrue("percobaan <= ${GifSizeTargetSearch.MAX_PASSES}", search.passes <= GifSizeTargetSearch.MAX_PASSES)
+        }
+        return search
+    }
+
+    @Test
+    fun targetUkuran_mencariPersenTertinggiYangMemenuhiTarget() {
+        val target = 14_000_000L
+        // Ukuran log-linear (klip berat: 40 MB tanpa kompres) -> harus layak, dekat target, <= 4 percobaan.
+        val heavy = runTargetSearch(target) { p -> Math.round(40e6 * Math.exp(0.0216 * (p - 100))) }
+        assertTrue("layak", heavy.reached)
+        val heavyBest = heavy.best()!!
+        assertTrue("ukuran ${heavyBest.bytes} <= target", heavyBest.bytes <= target)
+        assertTrue("cukup dekat target (${heavyBest.bytes})", heavyBest.bytes >= target * 6 / 10)
+        // Klip ringan yang muat tanpa kompres -> berakhir di 100% (tanpa kompres).
+        val light = runTargetSearch(target) { p -> Math.round(8e6 * Math.exp(0.02 * (p - 100))) }
+        assertTrue(light.reached)
+        assertEquals(100, light.best()!!.percent)
+        assertTrue("percobaan ringan <= 3", light.passes <= 3)
+        // Mustahil (bahkan 10% melebihi target) -> hasil terbaik = 10%, reached false.
+        val impossible = runTargetSearch(target) { p -> Math.round(400e6 * Math.exp(0.0216 * (p - 100))) }
+        assertTrue("tak layak", !impossible.reached)
+        assertEquals(10, impossible.best()!!.percent)
+    }
+
+    @Test
+    fun targetUkuran_kurvaTakLogLinear_tetapKonvergen() {
+        // Kurva ukur klip gerak tinggi (rasio terhadap tanpa kompres), diinterpolasi linear di ln(ukuran); skala 3x = 40 MB.
+        val anchors = arrayOf(100 to 1.0, 90 to 0.563, 70 to 0.342, 50 to 0.241, 30 to 0.178, 10 to 0.143)
+        fun curve(p: Int): Long {
+            var i = 0
+            while (i < anchors.size - 2 && p < anchors[i + 1].first) i++
+            val (p0, r0) = anchors[i]
+            val (p1, r1) = anchors[i + 1]
+            val f = (p - p1).toDouble() / (p0 - p1)
+            return Math.round(40e6 * Math.exp(Math.log(r1) + f * (Math.log(r0) - Math.log(r1))))
+        }
+        for (target in longArrayOf(14_000_000L, 9_000_000L, 6_000_000L, 20_000_000L)) {
+            val search = runTargetSearch(target) { p -> curve(p) }
+            val best = search.best()!!
+            assertTrue("target $target layak (best ${best.percent}% = ${best.bytes})", search.reached && best.bytes <= target)
+        }
+    }
+
     @Test
     fun toleransi_tabelNaikMonoton_dan_levelDijepit() {
         assertEquals(3 * 2 * 2, GifTolerance.weighted(0))

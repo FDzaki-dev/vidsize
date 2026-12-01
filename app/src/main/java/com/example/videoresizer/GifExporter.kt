@@ -28,7 +28,11 @@ sealed class GifExportResult {
         val frameCount: Int,
         val width: Int = 0,
         val height: Int = 0,
-        val sizeBytes: Long = 0L
+        val sizeBytes: Long = 0L,
+        /** Mode Target ukuran (Batch 121): persen Kompres yang akhirnya dipakai (100 = tanpa kompres); null = mode manual. */
+        val compressPercentUsed: Int? = null,
+        /** Mode Target ukuran: true bila ukuran akhir <= target; null = mode manual. */
+        val targetReached: Boolean? = null
     ) : GifExportResult() {
         val exceedsSizeWarning: Boolean get() = sizeBytes > GifExporter.SIZE_WARNING_BYTES
     }
@@ -82,6 +86,7 @@ object GifExporter {
     private const val PALETTE_PROGRESS_PERCENT = 10
 
     private const val MIN_DELAY_CS = 2
+    private const val PERCENT_FULL = 100
 
     /** Pipeline: frame yang boleh mengantre / buffer total (antre + 1 diproses konsumen + 1 diisi produsen). */
     private const val QUEUE_CAPACITY = 2
@@ -126,6 +131,15 @@ object GifExporter {
     ) {
         @Volatile
         var codecUsable: Boolean = display != null
+
+        /** Sesi yang sama untuk satu percobaan lain (mode Target ukuran): berkas keluaran dan pelaporan progres sendiri. */
+        fun forPass(file: File, progress: (Int) -> Unit): Session {
+            val pass = Session(
+                context, sourceUri, retriever, params, display, startUs, clipMs, frameCount, intervalMs, file, progress, isCancelled, square
+            )
+            pass.codecUsable = codecUsable
+            return pass
+        }
     }
 
     private enum class PassEnd { COMPLETED, ABORTED, REJECTED }
@@ -150,6 +164,8 @@ object GifExporter {
      * @param quality preset kualitas ([GifQuality]).
      * @param compressPercent null = Kompres mati; 10..100 = persen kualitas kompresi lossy ([GifQualityProfile.of]; 70 memangkas
      *        ~50% ukuran dgn kualitas terlihat terjaga pada klip uji, Batch 119; 100 = tanpa kompres tambahan). Resolusi dan FPS tak pernah disentuh.
+     * @param targetBytes mode Target ukuran (Batch 121): bukan null = persen Kompres DICARI otomatis ([GifSizeTargetSearch], maks
+     *        [GifSizeTargetSearch.MAX_PASSES] encoding penuh) agar hasil <= target; [compressPercent] diabaikan. Resolusi dan FPS tak disentuh.
      * @param squareStretch true (bawaan, Batch 116) = keluaran persegi lebar x lebar dgn frame diregangkan; false = rasio tampil sumber.
      */
     fun export(
@@ -164,7 +180,8 @@ object GifExporter {
         isCancelled: () -> Boolean = { false },
         quality: GifQuality = GifQuality.TINGGI,
         compressPercent: Int? = null,
-        squareStretch: Boolean = true
+        squareStretch: Boolean = true,
+        targetBytes: Long? = null
     ): GifExportResult {
         if (endMs <= startMs || fps <= 0 || targetWidth <= 0) {
             return GifExportResult.Failure("Rentang waktu atau pengaturan tidak valid.")
@@ -198,7 +215,9 @@ object GifExporter {
                 }
                 val width = min(targetWidth, widthCap)
                 val profile = GifQualityProfile.of(quality, compressPercent)
-                when (val outcome = encodeOnce(session, width, profile)) {
+                if (targetBytes != null) {
+                    exportToTarget(session, width, quality, targetBytes)
+                } else when (val outcome = encodeOnce(session, width, profile)) {
                     is Attempt.Cancelled -> {
                         runCatching { outputFile.delete() }
                         GifExportResult.Failure("Dibatalkan.")
@@ -215,6 +234,62 @@ object GifExporter {
             }
         } finally {
             retriever.release()
+        }
+    }
+
+    /**
+     * Mode Target ukuran (Batch 121): encode berulang (maks [GifSizeTargetSearch.MAX_PASSES]) dgn persen Kompres hasil
+     * [GifSizeTargetSearch]; berkas terbaik sementara disimpan di [Session.outputFile], percobaan lain ke berkas `.try` sementara.
+     */
+    private fun exportToTarget(session: Session, width: Int, quality: GifQuality, targetBytes: Long): GifExportResult {
+        val outputFile = session.outputFile
+        val tryFile = File(outputFile.parentFile, outputFile.name + ".try")
+        val search = GifSizeTargetSearch(targetBytes)
+        var bestAttempt: Attempt.Done? = null
+        var failure: String? = null
+        try {
+            while (failure == null) {
+                val percent = search.nextPercent() ?: break
+                val passIndex = search.passes
+                val pass = session.forPass(tryFile) { p ->
+                    session.onProgress(((passIndex * PERCENT_FULL + p) / GifSizeTargetSearch.MAX_PASSES).coerceIn(0, PERCENT_FULL - 1))
+                }
+                val attempt = encodeOnce(pass, width, GifQualityProfile.of(quality, percent))
+                session.codecUsable = pass.codecUsable
+                when (attempt) {
+                    is Attempt.Cancelled -> failure = "Dibatalkan."
+                    is Attempt.NoFrames -> failure = "Tidak ada frame yang berhasil diambil dari video ini."
+                    is Attempt.Done -> {
+                        val probe = search.record(percent, attempt.bytes)
+                        if (search.best() === probe) {
+                            promote(tryFile, outputFile)
+                            bestAttempt = attempt
+                        }
+                    }
+                }
+            }
+        } finally {
+            runCatching { tryFile.delete() }
+        }
+        val done = bestAttempt
+        val chosen = search.best()
+        if (failure != null || done == null || chosen == null) {
+            runCatching { outputFile.delete() }
+            return GifExportResult.Failure(failure ?: "Gagal membuat GIF")
+        }
+        session.onProgress(PERCENT_FULL)
+        return GifExportResult.Success(
+            outputFile, done.frames, done.width, done.height, done.bytes,
+            compressPercentUsed = chosen.percent, targetReached = search.reached
+        )
+    }
+
+    /** Menjadikan [source] sebagai [target] (menimpa); rename dulu, bila gagal salin lalu hapus. */
+    private fun promote(source: File, target: File) {
+        runCatching { target.delete() }
+        if (!source.renameTo(target)) {
+            source.copyTo(target, overwrite = true)
+            runCatching { source.delete() }
         }
     }
 

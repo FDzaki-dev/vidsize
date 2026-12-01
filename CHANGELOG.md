@@ -1,5 +1,19 @@
 # Changelog
 
+## Batch 121: Mode "Target ukuran" (maks 14 MB) — persen Kompres dicari otomatis
+
+User (setelah v120): "tampilan doang yang downgrade. ukuran nya nggak!!"; usulan target ukuran disetujui: "target ukuran maks 14 MB".
+
+**Perubahan (4 berkas kode):**
+- `GifEncoder.kt`: `GifSizeTargetSearch` — mencari persen Kompres tertinggi yang hasilnya <= target, maks 4 encoding (mulai 70%, interpolasi sekan di ln(ukuran), terjepit antara persen layak tertinggi dan persen gagal terendah; percobaan terakhir tanpa hasil layak = 10%).
+- `GifExporter.kt`: `export(..., targetBytes)` -> `exportToTarget` (percobaan ke berkas `.try`, terbaik dipromosikan ke keluaran, `.try` dibersihkan); `Success.compressPercentUsed` + `targetReached`; progres gabungan antar percobaan.
+- `MainActivity.kt` (`GifScreen`): panel Simpan: "Target ukuran" (bawaan aktif) + slider "Ukuran maksimum" 1..14 MB (bawaan 14); Kompres manual hanya bila target dimatikan; kartu hasil menampilkan "Kompres otomatis N%" dan peringatan "Target N MB tidak tercapai" bila perlu.
+- `GifEncoderTest.kt`: 2 tes pencarian (berat/ringan/mustahil; kurva ukur tak log-linear untuk 4 target) -> 15 tes.
+
+Resolusi dan FPS tetap tidak diubah otomatis (aturan Batch 117).
+
+**Verifikasi:** kotlinc 0 galat; 30 tes lulus (pengganti JUnit buatan sendiri); detekt 0 (4 berkas); kurung `MainActivity.kt` seimbang. NOT VERIFIED: Gradle/Compose, SpotBugs, lintDebug, ArchUnit, lama ekspor multi-pass di HP, hasil pada video asli.
+
 ## Batch 120: Kompres GIF diperkuat (kurva bergeser satu tingkat)
 
 User (setelah v119): "masih kurang terkompresi. padahal kompetitor lain bisa agak panjang durasi GIF dengan ukuran tetap ramping!!".

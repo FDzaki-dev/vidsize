@@ -5531,6 +5531,11 @@ private fun formatGifDuration(ms: Long): String {
 /** Batch 116: FPS >= nilai ini memunculkan dialog "Perhatian" sebelum ekspor (video pembanding: peringatan muncul pada 30 FPS). */
 private const val HIGH_FPS_WARNING_THRESHOLD = 25
 
+/** Batch 121: mode "Target ukuran" (bawaan aktif, maks 14 MB desimal): persen Kompres dicari otomatis agar GIF <= target. */
+private const val GIF_TARGET_MAX_MB = 14f
+private const val GIF_TARGET_MIN_MB = 1f
+private const val GIF_BYTES_PER_MB = 1_000_000L
+
 /** Batch 115: lebar slider Resolusi dibulatkan ke kelipatan 10 px; ujung atas = ukuran asli sumber (1:1) persis. */
 private fun snapGifWidth(raw: Int, minWidth: Int, maxWidth: Int): Int {
     if (raw >= maxWidth - 4) return maxWidth
@@ -5581,6 +5586,8 @@ private fun GifScreen(
     var resultDetail by remember { mutableStateOf<GifResultDetail?>(null) }
     var showResultDetail by remember { mutableStateOf(false) }
     var resultSummary by remember { mutableStateOf<GifResultSummary?>(null) }
+    var targetEnabled by remember { mutableStateOf(true) }
+    var targetMb by remember { mutableFloatStateOf(GIF_TARGET_MAX_MB) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var resultFile by remember { mutableStateOf<File?>(null) }
@@ -5932,7 +5939,8 @@ private fun GifScreen(
                                         fps = fps,
                                         targetWidth = effectiveWidth,
                                         quality = gifQuality,
-                                        compressPercent = if (compressEnabled) compressPercent.roundToInt() else null,
+                                        compressPercent = if (!targetEnabled && compressEnabled) compressPercent.roundToInt() else null,
+                                        targetBytes = if (targetEnabled) targetMb.roundToInt() * GIF_BYTES_PER_MB else null,
                                         squareStretch = true,
                                         outputFile = outFile,
                                         // Batal sungguhan: Job dibatalkan -> mesin berhenti di antara frame & menghapus berkas parsial.
@@ -5969,7 +5977,13 @@ private fun GifScreen(
                                         val sizeMb = String.format(java.util.Locale.US, "%.1f", result.sizeBytes / 1_000_000.0)
                                         // Batch 117: ukuran > 13 MB = peringatan biasa; kualitas/resolusi tak pernah diturunkan otomatis.
                                         // Batch 118: hasil tampil sebagai kartu terstruktur di atas layar (bukan satu kalimat panjang).
-                                        val compressNote = if (compressEnabled) " \u2022 Kompres ${compressPercent.roundToInt()}%" else ""
+                                        val usedPercent = result.compressPercentUsed
+                                        val compressNote = when {
+                                            targetEnabled && usedPercent != null && usedPercent >= 100 -> " \u2022 Tanpa kompres"
+                                            targetEnabled && usedPercent != null -> " \u2022 Kompres otomatis $usedPercent%"
+                                            compressEnabled -> " \u2022 Kompres ${compressPercent.roundToInt()}%"
+                                            else -> ""
+                                        }
                                         resultSummary = GifResultSummary(
                                             sizeText = "$sizeMb MB",
                                             specText = "${result.width}\u00D7${result.height} \u2022 ${gifQuality.label}$compressNote \u2022 ${result.frameCount} frame",
@@ -5978,10 +5992,12 @@ private fun GifScreen(
                                             } else {
                                                 "Gagal disalin ke galeri publik; tetap tersedia lewat Bagikan."
                                             },
-                                            warning = if (result.exceedsSizeWarning) {
-                                                "Melebihi 13 MB. Resolusi dan kualitas tidak diturunkan otomatis; turunkan resolusi/FPS atau perkecil persen Kompres."
-                                            } else {
-                                                null
+                                            warning = when {
+                                                targetEnabled && result.targetReached == false ->
+                                                    "Target ${targetMb.roundToInt()} MB tidak tercapai walau kompres maksimum. Turunkan FPS/resolusi atau persingkat klip."
+                                                !targetEnabled && result.exceedsSizeWarning ->
+                                                    "Melebihi 13 MB. Resolusi dan kualitas tidak diturunkan otomatis; turunkan resolusi/FPS atau perkecil persen Kompres."
+                                                else -> null
                                             }
                                         )
                                         message = null
@@ -6089,6 +6105,45 @@ private fun GifScreen(
                                         onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); gifQuality = q }
                                     )
                                 }
+                                // Batch 121: "Target ukuran" (bawaan aktif, maks 14 MB): persen Kompres dicari sendiri sampai GIF <= target.
+                                // Kompres manual (centang + slider) hanya muncul bila Target ukuran dimatikan.
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .toggleable(
+                                            value = targetEnabled,
+                                            role = Role.Checkbox,
+                                            onValueChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); targetEnabled = it }
+                                        )
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(checked = targetEnabled, onCheckedChange = null)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Target ukuran", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                }
+                                if (targetEnabled) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Ukuran maksimum", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("${targetMb.roundToInt()} MB", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    }
+                                    DepthSlider(
+                                        value = targetMb,
+                                        onValueChange = { targetMb = it },
+                                        valueRange = GIF_TARGET_MIN_MB..GIF_TARGET_MAX_MB,
+                                        enabled = true
+                                    )
+                                    Text(
+                                        "Kompres dicari otomatis sampai ukuran \u2264 target (resolusi dan FPS tidak berubah). Ekspor bisa 2\u20134\u00D7 lebih lama; bila target tak tercapai ada peringatan.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (!targetEnabled) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -6132,6 +6187,7 @@ private fun GifScreen(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

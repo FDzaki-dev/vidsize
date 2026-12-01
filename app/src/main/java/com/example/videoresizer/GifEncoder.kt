@@ -149,12 +149,30 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
 
     /** Percobaan terbaik: persen tertinggi dgn ukuran <= target (seri: yang lebih besar); bila tak ada, ukuran terkecil. */
     fun best(): Probe? {
-        val feasible = probes.filter { it.bytes <= targetBytes }
-        return if (feasible.isNotEmpty()) {
-            feasible.maxWithOrNull(compareBy({ it.percent }, { it.bytes }))
-        } else {
-            probes.minByOrNull { it.bytes }
+        var bestFeasible: Probe? = null
+        var smallest: Probe? = null
+        for (probe in probes) {
+            if (smallest == null || probe.bytes < smallest.bytes) smallest = probe
+            if (probe.bytes <= targetBytes) {
+                val current = bestFeasible
+                if (current == null || probe.percent > current.percent ||
+                    (probe.percent == current.percent && probe.bytes > current.bytes)
+                ) {
+                    bestFeasible = probe
+                }
+            }
         }
+        return bestFeasible ?: smallest
+    }
+
+    /** Ringkasan percobaan untuk UI/log, mis. `70% -> 20.4 MB; 47% -> 13.6 MB` (satu per percobaan, urut waktu). */
+    fun summary(): String {
+        val out = StringBuilder()
+        for (probe in probes) {
+            if (out.isNotEmpty()) out.append("; ")
+            out.append(probe.percent).append("% -> ").append(String.format(java.util.Locale.US, "%.1f", probe.bytes / BYTES_PER_MB)).append(" MB")
+        }
+        return out.toString()
     }
 
     /** True bila hasil terbaik memenuhi target. */
@@ -165,32 +183,47 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
         if (probes.isEmpty()) return START_PERCENT
         val best = best() ?: return START_PERCENT
         val feasible = best.bytes <= targetBytes
+        var triedMinimum = false
+        var lo = MIN_PERCENT - 1
+        for (probe in probes) {
+            if (probe.percent <= MIN_PERCENT) triedMinimum = true
+            if (probe.bytes <= targetBytes && probe.percent > lo) lo = probe.percent
+        }
         val finished = probes.size >= MAX_PASSES ||
             (feasible && (best.percent >= MAX_PERCENT || best.bytes >= targetBytes * CLOSE_ENOUGH)) ||
-            (!feasible && probes.any { it.percent <= MIN_PERCENT })
+            (!feasible && triedMinimum)
         if (finished) return null
         // Percobaan terakhir yang diizinkan dan belum ada yang layak: coba kompres maksimum (hasil terbaik yang mungkin).
         if (!feasible && probes.size == MAX_PASSES - 1) return MIN_PERCENT
-        val lo = probes.filter { it.bytes <= targetBytes }.maxOfOrNull { it.percent } ?: (MIN_PERCENT - 1)
-        val hi = probes.filter { it.bytes > targetBytes && it.percent > lo }.minOfOrNull { it.percent } ?: (MAX_PERCENT + 1)
+        var hi = MAX_PERCENT + 1
+        for (probe in probes) {
+            if (probe.bytes > targetBytes && probe.percent > lo && probe.percent < hi) hi = probe.percent
+        }
         if (lo + 1 > hi - 1) return null
-        val guess = estimate().coerceIn(lo + 1, hi - 1)
-        return guess
+        return estimate().coerceIn(lo + 1, hi - 1)
     }
 
     private fun estimate(): Int {
         val aim = ln(targetBytes * AIM_FRACTION)
-        val byDistance = probes.sortedBy { Math.abs(ln(it.bytes.toDouble()) - aim) }
-        val ref = byDistance.first()
-        var slope = DEFAULT_SLOPE
-        if (byDistance.size >= 2) {
-            val other = byDistance[1]
-            if (other.percent != ref.percent) {
-                val measured = (ln(ref.bytes.toDouble()) - ln(other.bytes.toDouble())) / (ref.percent - other.percent)
-                if (measured in MIN_SLOPE..MAX_SLOPE) slope = measured
+        // Dua percobaan terdekat ke ukuran bidik (jarak di ln(ukuran)): rujukan + pembanding untuk kemiringan.
+        var ref: Probe? = null
+        var other: Probe? = null
+        for (probe in probes) {
+            val d = Math.abs(ln(probe.bytes.toDouble()) - aim)
+            if (ref == null || d < Math.abs(ln(ref.bytes.toDouble()) - aim)) {
+                other = ref
+                ref = probe
+            } else if (other == null || d < Math.abs(ln(other.bytes.toDouble()) - aim)) {
+                other = probe
             }
         }
-        return Math.round(ref.percent + (aim - ln(ref.bytes.toDouble())) / slope).toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
+        val anchor = ref ?: return START_PERCENT
+        var slope = DEFAULT_SLOPE
+        if (other != null && other.percent != anchor.percent) {
+            val measured = (ln(anchor.bytes.toDouble()) - ln(other.bytes.toDouble())) / (anchor.percent - other.percent)
+            if (measured in MIN_SLOPE..MAX_SLOPE) slope = measured
+        }
+        return Math.round(anchor.percent + (aim - ln(anchor.bytes.toDouble())) / slope).toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
     }
 
     companion object {
@@ -210,6 +243,7 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
         private const val DEFAULT_SLOPE = 0.02
         private const val MIN_SLOPE = 0.004
         private const val MAX_SLOPE = 0.2
+        private const val BYTES_PER_MB = 1_000_000.0
     }
 }
 

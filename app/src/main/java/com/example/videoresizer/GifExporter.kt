@@ -32,7 +32,9 @@ sealed class GifExportResult {
         /** Mode Target ukuran (Batch 121): persen Kompres yang akhirnya dipakai (100 = tanpa kompres); null = mode manual. */
         val compressPercentUsed: Int? = null,
         /** Mode Target ukuran: true bila ukuran akhir <= target; null = mode manual. */
-        val targetReached: Boolean? = null
+        val targetReached: Boolean? = null,
+        /** Mode Target ukuran: catatan tiap percobaan (`70% -> 20.4 MB; 47% -> 13.6 MB`) untuk kartu hasil/diagnosis; null = mode manual. */
+        val passLog: String? = null
     ) : GifExportResult() {
         val exceedsSizeWarning: Boolean get() = sizeBytes > GifExporter.SIZE_WARNING_BYTES
     }
@@ -280,7 +282,7 @@ object GifExporter {
         session.onProgress(PERCENT_FULL)
         return GifExportResult.Success(
             outputFile, done.frames, done.width, done.height, done.bytes,
-            compressPercentUsed = chosen.percent, targetReached = search.reached
+            compressPercentUsed = chosen.percent, targetReached = search.reached, passLog = search.summary()
         )
     }
 

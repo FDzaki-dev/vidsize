@@ -5500,7 +5500,8 @@ private data class GifResultSummary(
     val sizeText: String,
     val specText: String,
     val locationText: String,
-    val warning: String?
+    val warning: String?,
+    val passLog: String? = null
 )
 
 /** Batch 117: baris radio (lingkaran + label) ala panel Simpan aplikasi pembanding; seluruh baris bisa diketuk. */
@@ -5815,6 +5816,9 @@ private fun GifScreen(
                             Text(summary.sizeText, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Text(summary.specText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(summary.locationText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            summary.passLog?.let { log ->
+                                Text("Percobaan: $log", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             summary.warning?.let { warn ->
                                 Text(warn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
@@ -5998,7 +6002,8 @@ private fun GifScreen(
                                                 !targetEnabled && result.exceedsSizeWarning ->
                                                     "Melebihi 13 MB. Resolusi dan kualitas tidak diturunkan otomatis; turunkan resolusi/FPS atau perkecil persen Kompres."
                                                 else -> null
-                                            }
+                                            },
+                                            passLog = if (targetEnabled) result.passLog else null
                                         )
                                         message = null
                                         // Studio history entry (Batch 12).

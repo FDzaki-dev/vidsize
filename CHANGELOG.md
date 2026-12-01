@@ -1,5 +1,13 @@
 # Changelog
 
+## Batch 122: SpotBugs run #62 + log percobaan Target ukuran
+
+Laporan user setelah v121: "meleset 12,5 MB" (arah belum jelas). Run #62: build hijau; SpotBugs 2 temuan `BC_BAD_CAST_TO_ABSTRACT_COLLECTION` di `GifSizeTargetSearch`.
+
+**Perubahan (4 berkas kode):** `GifEncoder.kt`: `GifSizeTargetSearch` memakai loop eksplisit (perilaku sama) + `summary()`; `GifExporter.kt`: `Success.passLog`; `MainActivity.kt`: kartu hasil menampilkan "Percobaan: 70% -> 20.4 MB; 47% -> 13.6 MB" pada mode Target; `GifEncoderTest.kt`: tes ringkasan.
+
+**Verifikasi:** kotlinc 0 galat; 30 tes lulus (pengganti JUnit buatan sendiri); detekt 0 (4 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, perilaku Target ukuran di HP, penyebab "meleset 12,5 MB".
+
 ## Batch 121: Mode "Target ukuran" (maks 14 MB) — persen Kompres dicari otomatis
 
 User (setelah v120): "tampilan doang yang downgrade. ukuran nya nggak!!"; usulan target ukuran disetujui: "target ukuran maks 14 MB".

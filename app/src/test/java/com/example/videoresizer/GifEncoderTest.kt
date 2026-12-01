@@ -433,6 +433,7 @@ class GifEncoderTest {
         // Ukuran log-linear (klip berat: 40 MB tanpa kompres) -> harus layak, dekat target, <= 4 percobaan.
         val heavy = runTargetSearch(target) { p -> Math.round(40e6 * Math.exp(0.0216 * (p - 100))) }
         assertTrue("layak", heavy.reached)
+        assertTrue("ringkasan memuat tiap percobaan: ${heavy.summary()}", heavy.summary().split("; ").size == heavy.passes && heavy.summary().contains("% -> "))
         val heavyBest = heavy.best()!!
         assertTrue("ukuran ${heavyBest.bytes} <= target", heavyBest.bytes <= target)
         assertTrue("cukup dekat target (${heavyBest.bytes})", heavyBest.bytes >= target * 6 / 10)

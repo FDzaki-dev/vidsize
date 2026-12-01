@@ -1,5 +1,23 @@
 # Changelog
 
+## Batch 124: ekspor mode Target ukuran lebih cepat (histogram dipakai ulang)
+
+User: "buruan". Pass decode sampel palet diulang di tiap percobaan padahal histogramnya sama.
+
+**Perubahan (2 berkas kode):** `GifExporter.kt`: `Session.histogramCache` dipakai ulang antar percobaan (`forPass` menyalin, hasil disalin balik); hasil encoding tidak berubah. `GifEncoderTest.kt`: tes `buildPalette` tak mengubah histogram (urutan ukuran palet berganti) -> 16 tes.
+
+**Verifikasi:** kotlinc 0 galat; 31 tes lulus; detekt 0 (2 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, waktu ekspor di HP.
+
+## Batch 123: Target ukuran memakai anggaran (hasil 12,5 MB dari target 14 MB)
+
+User (setelah v121): "meleset 12,5 MB" / "dibawah 14 MB": hasil hanya 89% target karena pencarian berhenti pada ambang 85% dan persen kompres bertingkat.
+
+**Perubahan (3 berkas kode):** `GifEncoder.kt`: Kompres kontinu (`GifTolerance.weightedFractional`, `GifQualityProfile.ofExact` + `toleranceWeighted`); `GifSizeTargetSearch` persen Double resolusi 0,1, `CLOSE_ENOUGH` 0,96, `AIM_FRACTION` 0,985, `MAX_PASSES` 5. `GifExporter.kt`: memakai `ofExact` dan `toleranceWeighted`. `GifEncoderTest.kt`: tes disesuaikan + tes toleransi pecahan monoton dan kedekatan >= 90% target.
+
+**Uji nyata (encode sungguhan, klip gerak-tinggi):** 98-99% target dalam 2-4 percobaan (Tinggi 3/4,5/6,5 MB; Standar 3/4,5 MB); terburuk Standar 6,5 MB = 89% (lompatan palet di p=85).
+
+**Verifikasi:** kotlinc 0 galat; 30 tes lulus; detekt 0 (3 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, lama ekspor di HP, video asli.
+
 ## Batch 122: SpotBugs run #62 + log percobaan Target ukuran
 
 Laporan user setelah v121: "meleset 12,5 MB" (arah belum jelas). Run #62: build hijau; SpotBugs 2 temuan `BC_BAD_CAST_TO_ABSTRACT_COLLECTION` di `GifSizeTargetSearch`.

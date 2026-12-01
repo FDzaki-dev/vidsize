@@ -81,7 +81,9 @@ class GifQualityProfile private constructor(
     val dither: Boolean,
     val level: Int,
     val relaxed: Boolean,
-    val lossyTolerance: Int
+    val lossyTolerance: Int,
+    /** Batas jarak terbobot toleransi delta (level pecahan diinterpolasi; sama dgn `GifTolerance.weighted(level)` di kelipatan 10%). */
+    val toleranceWeighted: Int
 ) {
     /** Batas jarak terbobot LZW lossy untuk [GifStreamWriter.writeFrame] (0 = mati). */
     val lossyWeighted: Int get() = GifTolerance.lossyWeighted(lossyTolerance)
@@ -103,13 +105,19 @@ class GifQualityProfile private constructor(
         private const val PALETTE_63_FROM = 35
 
         /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100 (100 = tanpa kompres tambahan). */
-        fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile {
-            val percent = compressPercent?.coerceIn(MIN_COMPRESS_PERCENT, MAX_COMPRESS_PERCENT)
+        fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile =
+            build(quality, compressPercent?.toDouble())
+
+        /** Persen pecahan (mode Target ukuran, Batch 123): sama dgn [of] tetapi toleransi disetel halus; 100 = tanpa kompres. */
+        fun ofExact(quality: GifQuality, percent: Double): GifQualityProfile = build(quality, percent)
+
+        private fun build(quality: GifQuality, compressPercent: Double?): GifQualityProfile {
+            val percent = compressPercent?.coerceIn(MIN_COMPRESS_PERCENT.toDouble(), MAX_COMPRESS_PERCENT.toDouble())
             if (percent == null || percent >= MAX_COMPRESS_PERCENT) {
-                return GifQualityProfile(quality.paletteColors, quality.dither, quality.level, false, 0)
+                return GifQualityProfile(quality.paletteColors, quality.dither, quality.level, false, 0, GifTolerance.weighted(quality.level))
             }
             val x = (MAX_COMPRESS_PERCENT - percent) / PERCENT_PER_STEP
-            val extraLevels = Math.round(EXTRA_LEVELS_PER_STEP * x).toInt()
+            val extraLevels = EXTRA_LEVELS_PER_STEP * x
             val lossy = minOf(LOSSY_MAX, Math.round(LOSSY_FIRST_STEP + LOSSY_PER_STEP * x).toInt())
             val paletteCap = when {
                 percent >= PALETTE_255_FROM -> 255
@@ -117,8 +125,11 @@ class GifQualityProfile private constructor(
                 percent >= PALETTE_63_FROM -> 63
                 else -> 31
             }
-            val level = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL)
-            return GifQualityProfile(minOf(quality.paletteColors, paletteCap), false, level, true, lossy)
+            val levelFraction = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL.toDouble())
+            val level = Math.round(levelFraction).toInt()
+            return GifQualityProfile(
+                minOf(quality.paletteColors, paletteCap), false, level, true, lossy, GifTolerance.weightedFractional(levelFraction)
+            )
         }
     }
 }
@@ -132,8 +143,8 @@ class GifQualityProfile private constructor(
  * Resolusi/FPS tak pernah disentuh. 100 = Kompres mati.
  */
 class GifSizeTargetSearch(private val targetBytes: Long) {
-    /** Satu percobaan encoding: persen Kompres yang dipakai dan ukuran berkas hasilnya. */
-    class Probe(val percent: Int, val bytes: Long)
+    /** Satu percobaan encoding: persen Kompres (resolusi 0,1) yang dipakai dan ukuran berkas hasilnya. */
+    class Probe(val percent: Double, val bytes: Long)
 
     private val probes = ArrayList<Probe>()
 
@@ -141,7 +152,7 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
     val passes: Int get() = probes.size
 
     /** Catat hasil satu percobaan; mengembalikan [Probe]-nya (dipakai membandingkan dengan [best]). */
-    fun record(percent: Int, bytes: Long): Probe {
+    fun record(percent: Double, bytes: Long): Probe {
         val probe = Probe(percent, bytes)
         probes.add(probe)
         return probe
@@ -165,12 +176,13 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
         return bestFeasible ?: smallest
     }
 
-    /** Ringkasan percobaan untuk UI/log, mis. `70% -> 20.4 MB; 47% -> 13.6 MB` (satu per percobaan, urut waktu). */
+    /** Ringkasan percobaan untuk UI/log, mis. `70.0% -> 20.4 MB; 47.3% -> 13.6 MB` (satu per percobaan, urut waktu). */
     fun summary(): String {
         val out = StringBuilder()
         for (probe in probes) {
             if (out.isNotEmpty()) out.append("; ")
-            out.append(probe.percent).append("% -> ").append(String.format(java.util.Locale.US, "%.1f", probe.bytes / BYTES_PER_MB)).append(" MB")
+            out.append(String.format(java.util.Locale.US, "%.1f", probe.percent)).append("% -> ")
+                .append(String.format(java.util.Locale.US, "%.1f", probe.bytes / BYTES_PER_MB)).append(" MB")
         }
         return out.toString()
     }
@@ -179,12 +191,12 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
     val reached: Boolean get() = best()?.let { it.bytes <= targetBytes } ?: false
 
     /** Persen untuk percobaan berikutnya, atau null bila pencarian selesai. */
-    fun nextPercent(): Int? {
+    fun nextPercent(): Double? {
         if (probes.isEmpty()) return START_PERCENT
         val best = best() ?: return START_PERCENT
         val feasible = best.bytes <= targetBytes
         var triedMinimum = false
-        var lo = MIN_PERCENT - 1
+        var lo = MIN_PERCENT - STEP
         for (probe in probes) {
             if (probe.percent <= MIN_PERCENT) triedMinimum = true
             if (probe.bytes <= targetBytes && probe.percent > lo) lo = probe.percent
@@ -195,15 +207,18 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
         if (finished) return null
         // Percobaan terakhir yang diizinkan dan belum ada yang layak: coba kompres maksimum (hasil terbaik yang mungkin).
         if (!feasible && probes.size == MAX_PASSES - 1) return MIN_PERCENT
-        var hi = MAX_PERCENT + 1
+        var hi = MAX_PERCENT + STEP
         for (probe in probes) {
             if (probe.bytes > targetBytes && probe.percent > lo && probe.percent < hi) hi = probe.percent
         }
-        if (lo + 1 > hi - 1) return null
-        return estimate().coerceIn(lo + 1, hi - 1)
+        // Tak ada persen di antara persen layak tertinggi dan persen gagal terendah (resolusi 0,1): selesai.
+        if (hi - lo < 2 * STEP - EPSILON) return null
+        return roundToStep(estimate()).coerceIn(roundToStep(lo + STEP), roundToStep(hi - STEP))
     }
 
-    private fun estimate(): Int {
+    private fun roundToStep(value: Double): Double = Math.round(value / STEP) * STEP
+
+    private fun estimate(): Double {
         val aim = ln(targetBytes * AIM_FRACTION)
         // Dua percobaan terdekat ke ukuran bidik (jarak di ln(ukuran)): rujukan + pembanding untuk kemiringan.
         var ref: Probe? = null
@@ -223,21 +238,25 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
             val measured = (ln(anchor.bytes.toDouble()) - ln(other.bytes.toDouble())) / (anchor.percent - other.percent)
             if (measured in MIN_SLOPE..MAX_SLOPE) slope = measured
         }
-        return Math.round(anchor.percent + (aim - ln(anchor.bytes.toDouble())) / slope).toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
+        return (anchor.percent + (aim - ln(anchor.bytes.toDouble())) / slope).coerceIn(MIN_PERCENT, MAX_PERCENT)
     }
 
     companion object {
         /** Percobaan terbanyak (tiap percobaan = satu encoding penuh). */
-        const val MAX_PASSES = 4
-        const val START_PERCENT = 70
-        const val MIN_PERCENT = GifQualityProfile.MIN_COMPRESS_PERCENT
-        const val MAX_PERCENT = GifQualityProfile.MAX_COMPRESS_PERCENT
+        const val MAX_PASSES = 5
+        const val START_PERCENT = 70.0
+        const val MIN_PERCENT = GifQualityProfile.MIN_COMPRESS_PERCENT.toDouble()
+        const val MAX_PERCENT = GifQualityProfile.MAX_COMPRESS_PERCENT.toDouble()
 
-        /** Hasil layak berukuran >= bagian ini dari target dianggap cukup dekat (berhenti lebih awal). */
-        private const val CLOSE_ENOUGH = 0.85
+        /** Resolusi persen yang dicari. */
+        private const val STEP = 0.1
+        private const val EPSILON = 1e-9
+
+        /** Hasil layak berukuran >= bagian ini dari target dianggap cukup dekat (berhenti lebih awal; Batch 123: 85% -> 96%). */
+        private const val CLOSE_ENOUGH = 0.96
 
         /** Bidik sedikit di bawah target supaya galat model tak membuat percobaan berikutnya melampaui target. */
-        private const val AIM_FRACTION = 0.92
+        private const val AIM_FRACTION = 0.985
 
         /** Kemiringan ln(ukuran) per poin persen (klip uji: 0,010 - 0,036); batas kewajaran kemiringan terukur. */
         private const val DEFAULT_SLOPE = 0.02
@@ -1105,6 +1124,18 @@ object GifTolerance {
     fun weighted(level: Int): Int {
         val t = TOLERANCES[level.coerceIn(0, MAX_LEVEL)]
         return 3 * t * t
+    }
+
+    /**
+     * Seperti [weighted] tetapi untuk level PECAHAN (Batch 123): interpolasi linear toleransi euclid antara dua level bertetangga,
+     * sehingga kekuatan Kompres bisa disetel halus (mode Target ukuran mendekati target tanpa lompatan per level).
+     */
+    fun weightedFractional(level: Double): Int {
+        val clamped = level.coerceIn(0.0, MAX_LEVEL.toDouble())
+        val low = clamped.toInt().coerceAtMost(MAX_LEVEL)
+        val high = (low + 1).coerceAtMost(MAX_LEVEL)
+        val t = TOLERANCES[low] + (TOLERANCES[high] - TOLERANCES[low]) * (clamped - low)
+        return Math.round(3 * t * t).toInt()
     }
 
     /** Batas jarak terbobot LZW lossy untuk selisih euclid [euclid] (<= 0 -> 0 = mati). */

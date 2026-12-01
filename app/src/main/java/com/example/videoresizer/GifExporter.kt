@@ -134,12 +134,21 @@ object GifExporter {
         @Volatile
         var codecUsable: Boolean = display != null
 
+        /**
+         * Histogram warna hasil pass sampel, dipakai ulang antar percobaan mode Target ukuran (Batch 124): geometri sama => histogram sama;
+         * hanya ukuran palet yang berbeda, dan [GifColorHistogram.buildPalette] tidak mengubah histogram. Menghemat satu pass decode
+         * per percobaan tambahan.
+         */
+        @Volatile
+        var histogramCache: GifColorHistogram? = null
+
         /** Sesi yang sama untuk satu percobaan lain (mode Target ukuran): berkas keluaran dan pelaporan progres sendiri. */
         fun forPass(file: File, progress: (Int) -> Unit): Session {
             val pass = Session(
                 context, sourceUri, retriever, params, display, startUs, clipMs, frameCount, intervalMs, file, progress, isCancelled, square
             )
             pass.codecUsable = codecUsable
+            pass.histogramCache = histogramCache
             return pass
         }
     }
@@ -256,8 +265,9 @@ object GifExporter {
                 val pass = session.forPass(tryFile) { p ->
                     session.onProgress(((passIndex * PERCENT_FULL + p) / GifSizeTargetSearch.MAX_PASSES).coerceIn(0, PERCENT_FULL - 1))
                 }
-                val attempt = encodeOnce(pass, width, GifQualityProfile.of(quality, percent))
+                val attempt = encodeOnce(pass, width, GifQualityProfile.ofExact(quality, percent))
                 session.codecUsable = pass.codecUsable
+                session.histogramCache = pass.histogramCache
                 when (attempt) {
                     is Attempt.Cancelled -> failure = "Dibatalkan."
                     is Attempt.NoFrames -> failure = "Tidak ada frame yang berhasil diambil dari video ini."
@@ -282,7 +292,7 @@ object GifExporter {
         session.onProgress(PERCENT_FULL)
         return GifExportResult.Success(
             outputFile, done.frames, done.width, done.height, done.bytes,
-            compressPercentUsed = chosen.percent, targetReached = search.reached, passLog = search.summary()
+            compressPercentUsed = Math.round(chosen.percent).toInt(), targetReached = search.reached, passLog = search.summary()
         )
     }
 
@@ -307,11 +317,18 @@ object GifExporter {
         val frameCount = session.frameCount
 
         // (1) Palet global dari frame sampel yang tersebar merata (satu pass decode sekuensial; sampel pertama jadi gerbang jalur cepat).
-        val sample = samplePalette(session, geometry)
-        if (sample.cancelled) return Attempt.Cancelled
-        val histogram = sample.histogram ?: return Attempt.NoFrames
+        val cached = session.histogramCache
+        val histogram = if (cached != null) {
+            cached
+        } else {
+            val sample = samplePalette(session, geometry)
+            if (sample.cancelled) return Attempt.Cancelled
+            val sampled = sample.histogram ?: return Attempt.NoFrames
+            session.histogramCache = sampled
+            sampled
+        }
         val quantizer = GifFrameQuantizer(histogram.buildPalette(profile.paletteColors), w, h)
-        val tolerance = GifTolerance.weighted(profile.level) // TETAP sepanjang encoding (pilihan user)
+        val tolerance = profile.toleranceWeighted // TETAP sepanjang encoding (pilihan user)
         val relaxed = profile.relaxed // toleransi mengikuti tekstur + penahanan perubahan terisolasi (Kompres, Batch 119)
         val lossy = profile.lossyWeighted // LZW lossy (Kompres, Batch 119); 0 = mati
         val blank = ByteArray(1) { quantizer.transparentIndex.toByte() }

@@ -411,15 +411,28 @@ class GifEncoderTest {
         // Tinggi paling halus, Rendah paling kasar (urutan pilihan user dihormati).
         assertTrue(GifQuality.TINGGI.level < GifQuality.STANDAR.level && GifQuality.STANDAR.level < GifQuality.RENDAH.level)
         assertEquals(0, GifQualityProfile.of(GifQuality.STANDAR, null).lossyWeighted)
+        // Toleransi pecahan (Batch 123): sama dgn tabel level di kelipatan 10%, naik monoton dan halus di antaranya.
+        assertEquals(GifTolerance.weighted(7), GifQualityProfile.of(GifQuality.STANDAR, 70).toleranceWeighted)
+        assertEquals(GifTolerance.weighted(GifQuality.STANDAR.level), GifQualityProfile.of(GifQuality.STANDAR, null).toleranceWeighted)
+        var prevTol = Int.MAX_VALUE
+        var percentStep = 100.0
+        while (percentStep >= 10.0) {
+            val tol = GifQualityProfile.ofExact(GifQuality.STANDAR, percentStep).toleranceWeighted
+            assertTrue("toleransi monoton @$percentStep", tol >= (if (prevTol == Int.MAX_VALUE) 0 else prevTol))
+            prevTol = tol
+            percentStep -= 0.5
+        }
+        val between = GifQualityProfile.ofExact(GifQuality.STANDAR, 72.5).toleranceWeighted
+        assertTrue("antara level 6 dan 7: $between", between > GifTolerance.weighted(6) && between < GifTolerance.weighted(7).coerceAtLeast(between + 1))
         assertEquals(3 * 16 * 16, GifQualityProfile.of(GifQuality.TINGGI, 70).lossyWeighted)
     }
 
-    private fun runTargetSearch(target: Long, size: (Int) -> Long): GifSizeTargetSearch {
+    private fun runTargetSearch(target: Long, size: (Double) -> Long): GifSizeTargetSearch {
         val search = GifSizeTargetSearch(target)
-        val seen = HashSet<Int>()
+        val seen = HashSet<Double>()
         while (true) {
             val percent = search.nextPercent() ?: break
-            assertTrue("persen $percent dalam rentang", percent in 10..100)
+            assertTrue("persen $percent dalam rentang", percent >= 10.0 && percent <= 100.0)
             assertTrue("persen $percent tak boleh diulang", seen.add(percent))
             search.record(percent, size(percent))
             assertTrue("percobaan <= ${GifSizeTargetSearch.MAX_PASSES}", search.passes <= GifSizeTargetSearch.MAX_PASSES)
@@ -436,34 +449,47 @@ class GifEncoderTest {
         assertTrue("ringkasan memuat tiap percobaan: ${heavy.summary()}", heavy.summary().split("; ").size == heavy.passes && heavy.summary().contains("% -> "))
         val heavyBest = heavy.best()!!
         assertTrue("ukuran ${heavyBest.bytes} <= target", heavyBest.bytes <= target)
-        assertTrue("cukup dekat target (${heavyBest.bytes})", heavyBest.bytes >= target * 6 / 10)
+        assertTrue("sangat dekat target (${heavyBest.bytes})", heavyBest.bytes >= target * 90 / 100)
         // Klip ringan yang muat tanpa kompres -> berakhir di 100% (tanpa kompres).
         val light = runTargetSearch(target) { p -> Math.round(8e6 * Math.exp(0.02 * (p - 100))) }
         assertTrue(light.reached)
-        assertEquals(100, light.best()!!.percent)
+        assertEquals(100.0, light.best()!!.percent, 0.0)
         assertTrue("percobaan ringan <= 3", light.passes <= 3)
         // Mustahil (bahkan 10% melebihi target) -> hasil terbaik = 10%, reached false.
         val impossible = runTargetSearch(target) { p -> Math.round(400e6 * Math.exp(0.0216 * (p - 100))) }
         assertTrue("tak layak", !impossible.reached)
-        assertEquals(10, impossible.best()!!.percent)
+        assertEquals(10.0, impossible.best()!!.percent, 0.0)
     }
 
     @Test
     fun targetUkuran_kurvaTakLogLinear_tetapKonvergen() {
         // Kurva ukur klip gerak tinggi (rasio terhadap tanpa kompres), diinterpolasi linear di ln(ukuran); skala 3x = 40 MB.
         val anchors = arrayOf(100 to 1.0, 90 to 0.563, 70 to 0.342, 50 to 0.241, 30 to 0.178, 10 to 0.143)
-        fun curve(p: Int): Long {
+        fun curve(p: Double): Long {
             var i = 0
             while (i < anchors.size - 2 && p < anchors[i + 1].first) i++
             val (p0, r0) = anchors[i]
             val (p1, r1) = anchors[i + 1]
-            val f = (p - p1).toDouble() / (p0 - p1)
+            val f = (p - p1) / (p0 - p1)
             return Math.round(40e6 * Math.exp(Math.log(r1) + f * (Math.log(r0) - Math.log(r1))))
         }
         for (target in longArrayOf(14_000_000L, 9_000_000L, 6_000_000L, 20_000_000L)) {
             val search = runTargetSearch(target) { p -> curve(p) }
             val best = search.best()!!
             assertTrue("target $target layak (best ${best.percent}% = ${best.bytes})", search.reached && best.bytes <= target)
+        }
+    }
+
+    @Test
+    fun histogram_buildPaletteTidakMengubahHistogram_dipakaiUlangAntarUkuranPalet() {
+        val width = 96
+        val height = 64
+        val frames = Array(3) { scene(width, height, it * 2, Random((it + 1).toLong())) }
+        fun fresh(): GifColorHistogram = GifColorHistogram().also { h -> frames.forEach { f -> h.add(f, f.size, 1) } }
+        val shared = fresh()
+        // Urutan seperti mode Target ukuran: ukuran palet berganti-ganti pada histogram yang SAMA.
+        for (size in intArrayOf(127, 31, 255, 63, 127)) {
+            assertTrue("palet $size dari histogram pakai-ulang == dari histogram baru", shared.buildPalette(size).contentEquals(fresh().buildPalette(size)))
         }
     }
 

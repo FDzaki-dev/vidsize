@@ -519,6 +519,8 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 124:** Ekspor mode Target ukuran lebih cepat: histogram palet dipakai ulang antar percobaan (hasil sama). NOT VERIFIED di HP.
+- **Batch 123:** Target ukuran kini mendekati target (98-99% dalam uji; sebelumnya 89%): Kompres kontinu + pencarian persen 0,1, maks 5 encoding. NOT VERIFIED di HP.
 - **Batch 122:** SpotBugs run #62 (2 temuan di pencari target) direfaktor; kartu hasil mode Target menampilkan log percobaan. NOT VERIFIED di HP.
 - **Batch 121:** Video ke GIF: mode "Target ukuran" (bawaan aktif, maks 14 MB): persen Kompres dicari otomatis agar GIF <= target (maks 4 encoding; resolusi/FPS tak diubah); Kompres manual bila target dimatikan. NOT VERIFIED di HP/CI.
 - **Batch 120:** Kompres GIF diperkuat satu tingkat (70% ~ -60% ukuran, 10% ~ -75% pada klip uji); lantai tersisa ditentukan jumlah frame x piksel (FPS/resolusi pilihan user). NOT VERIFIED di HP/CI.

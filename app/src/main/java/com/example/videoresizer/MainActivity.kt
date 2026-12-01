@@ -3491,21 +3491,39 @@ private fun VideoEditorPreview(
     // allocation on every one of those ticks.
     var playheadFraction by remember { mutableFloatStateOf(0f) }
 
+    // Batch 127 (user: pratinjau trim "tidak pernah benar-benar diputar dari awal bagian trim"): true = Play berikutnya WAJIB mulai
+    // dari awal potongan. Menyala saat video baru, saat handle digeser (pratinjau ditaruh di handle itu; di handle akhir tinggal
+    // 150 ms -> dulu Play hanya memutar 150 ms lalu berhenti), dan saat putaran selesai. Padam saat user memindahkan posisi di
+    // linimasa atau mulai memutar, jadi jeda lalu lanjut tetap melanjutkan di posisi yang sama (permintaan Batch 99).
+    var playFromTrimStart by remember(uri) { mutableStateOf(true) }
+
     // Batch 99: pindahkan posisi pratinjau (dan kepala-putar) ke [ms]; dipakai geser handle, ketuk/geser linimasa, slider layar penuh.
-    fun seekPreview(ms: Long) {
+    // Batch 127: [exact] = seek akurat-frame (EXACT). Bawaan CLOSEST_SYNC hanya mendarat di keyframe terdekat, bisa detik-an sebelum/
+    // sesudah [ms], sehingga Play "dari awal potongan" sebenarnya mulai di tempat lain. EXACT hanya untuk titik yang HARUS tepat
+    // (mulai putar, handle dilepas); selama menggeser tetap CLOSEST_SYNC karena seek EXACT beruntun tak sempat selesai (gambar macet).
+    fun seekPreview(ms: Long, exact: Boolean = false) {
         val target = ms.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        exoPlayer.setSeekParameters(
+            if (exact) androidx.media3.exoplayer.SeekParameters.EXACT else androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC
+        )
         exoPlayer.seekTo(target)
         playheadFraction = if (durationMs > 0) (target.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     }
 
-    // Satu-satunya jalur play/pause (tombol kotak & layar penuh). Hanya lompat ke awal potongan bila posisi di luar rentang trim;
-    // jeda lalu lanjut di dalam rentang mempertahankan posisi persis.
+    // Batch 127: pratinjau yang baru dibuka dengan trim tersimpan (mis. "Edit ulang") langsung menampilkan awal potongan, bukan detik 0.
+    LaunchedEffect(exoPlayer) {
+        if (startMs > 0L) seekPreview(startMs, exact = true)
+    }
+
+    // Satu-satunya jalur play/pause (tombol kotak & layar penuh). Mulai dari awal potongan (seek EXACT) bila [playFromTrimStart] atau
+    // posisi di luar rentang trim; jeda lalu lanjut di dalam rentang mempertahankan posisi persis.
     fun togglePlay() {
         if (isPlaying) {
             exoPlayer.pause()
         } else {
             val pos = exoPlayer.currentPosition
-            if (pos < startMs || pos >= endMs) seekPreview(startMs)
+            if (playFromTrimStart || pos < startMs || pos >= endMs) seekPreview(startMs, exact = true)
+            playFromTrimStart = false
             exoPlayer.play()
         }
         isPlaying = !isPlaying
@@ -3513,6 +3531,7 @@ private fun VideoEditorPreview(
     }
 
     // Poll posisi saat memutar; berhenti OTOMATIS di batas akhir potongan (dulu terus memutar melewati trim sampai video habis).
+    // Batch 127: tidur hanya sampai batas akhir (maks 100 ms) agar berhenti tepat di akhir potongan, bukan terlambat hingga 100 ms.
     LaunchedEffect(exoPlayer, isPlaying, endMs) {
         while (isPlaying) {
             val pos = exoPlayer.currentPosition.coerceAtLeast(0)
@@ -3520,9 +3539,10 @@ private fun VideoEditorPreview(
             if (pos >= endMs || exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) {
                 exoPlayer.pause()
                 isPlaying = false
+                playFromTrimStart = true
                 controlsVisible = true
             } else {
-                kotlinx.coroutines.delay(100)
+                kotlinx.coroutines.delay((endMs - pos).coerceIn(8L, 100L))
             }
         }
     }
@@ -3666,10 +3686,10 @@ private fun VideoEditorPreview(
             // mismatch between "where you look" and "where you drag" was the
             // whole complaint.
             val trackHeight = 56.dp
-            val handleWidth = 16.dp
+            // Batch 127 (user: handle "kegemukan"): 16dp -> 10dp; titik trim kini TEPI LUAR handle (lihat KDoc TrimHandle).
+            val handleWidth = 10.dp
             val density = LocalDensity.current
             var trackWidthPx by remember { mutableFloatStateOf(0f) }
-            val handleWidthPx = with(density) { handleWidth.toPx() }
             // Minimum gap between the two handles, in fraction-of-duration —
             // stops them crossing over or collapsing to a zero-length clip.
             val minGapFraction = remember(durationMs) {
@@ -3687,6 +3707,8 @@ private fun VideoEditorPreview(
             fun scrubTo(x: Float) {
                 if (trackWidthPx <= 0f) return
                 val r = latestTrimRange.value
+                // Batch 127: posisi yang dipilih user sendiri di linimasa -> Play berikutnya melanjutkan dari sini, bukan dari awal potongan.
+                playFromTrimStart = false
                 seekPreview(((x / trackWidthPx).coerceIn(r.start, r.endInclusive) * durationMs).toLong())
             }
 
@@ -3792,34 +3814,41 @@ private fun VideoEditorPreview(
                     )
 
                     TrimHandle(
+                        isStart = true,
                         fraction = trimRange.start,
                         validRange = 0f..(trimRange.endInclusive - minGapFraction).coerceAtLeast(0f),
                         trackWidthPx = trackWidthPx,
+                        selectionWidthPx = endX - startX,
                         handleWidth = handleWidth,
-                        handleWidthPx = handleWidthPx,
                         trackHeight = trackHeight,
                         color = accent,
                         label = "Batas awal potongan, ${formatSeconds(startMs)}",
                         onDragStart = { pauseIfPlaying() },
                         onFractionChange = { newStart ->
                             onTrimRangeChange(newStart..latestTrimRange.value.endInclusive)
+                            playFromTrimStart = true
                             seekPreview((newStart * durationMs).toLong())
-                        }
+                        },
+                        // Batch 127: handle dilepas -> frame pratinjau dipastikan tepat di titik trim (selama digeser hanya keyframe terdekat).
+                        onDragEnd = { f -> seekPreview((f * durationMs).toLong(), exact = true) }
                     )
                     TrimHandle(
+                        isStart = false,
                         fraction = trimRange.endInclusive,
                         validRange = (trimRange.start + minGapFraction).coerceAtMost(1f)..1f,
                         trackWidthPx = trackWidthPx,
+                        selectionWidthPx = endX - startX,
                         handleWidth = handleWidth,
-                        handleWidthPx = handleWidthPx,
                         trackHeight = trackHeight,
                         color = accent,
                         label = "Batas akhir potongan, ${formatSeconds(endMs)}",
                         onDragStart = { pauseIfPlaying() },
                         onFractionChange = { newEnd ->
                             onTrimRangeChange(latestTrimRange.value.start..newEnd)
+                            playFromTrimStart = true
                             seekPreview(((newEnd * durationMs).toLong() - 150L).coerceAtLeast(0L))
-                        }
+                        },
+                        onDragEnd = { f -> seekPreview(((f * durationMs).toLong() - 150L).coerceAtLeast(0L), exact = true) }
                     )
                 }
             }
@@ -3997,117 +4026,75 @@ private fun VideoFullscreenDialog(
 }
 
 /**
- * One draggable trim boundary, rendered directly on top of the filmstrip at
- * [fraction] of its width — this and its sibling (for the other edge) ARE
- * the trim control now, not a decoration next to a separate slider.
- *
- * Drag accumulation happens in fraction-space via `currentFraction`, which
- * is deliberately re-seeded from the authoritative [fraction] parameter on
- * every `onDragStart` — that keeps this handle honest if the OTHER handle's
- * clamping logic nudged this one's value from outside the gesture (e.g. the
- * user drags the right handle past the left one's minimum-gap limit).
- *
- * BUG FIX (root cause of the reported "gesture feels off" defect):
- * `currentFraction` used to only be clamped to 0f..1f here, while the
- * caller separately re-clamped the value it actually applied to a tighter
- * range (leaving room for the other handle's minimum gap). Those two
- * clamps disagreeing meant the accumulator could keep climbing past what
- * was actually being shown/applied whenever a drag pushed past that
- * tighter limit — so reversing direction required "catching up" through
- * the overshoot before the handle visually moved again. Fix: the caller
- * now passes the *exact* range this handle is allowed to reach
- * ([validRange]), and every drag step clamps `currentFraction` to that same
- * range before it's ever used — the accumulator can no longer disagree
- * with what's applied, so there's no overshoot left to catch up from.
+ * Satu batas trim yang bisa digeser di atas filmstrip. Batch 127 (user: handle "kegemukan jadi trim sering meleset"):
+ * - Titik trim = TEPI LUAR handle (kiri handle awal, kanan handle akhir) = tepi bingkai aksen, jadi yang terlihat = waktu yang dipakai.
+ *   Dulu batang 16dp berpusat di titik trim: tepi mana pun yang user lihat meleset +-8dp (~0,5 dtk pada klip 20 dtk).
+ * - Batang lebih tipis dan mengecil bila pilihan sangat sempit; zona sentuh = 28dp ke luar + 20dp ke dalam, dan zona ke dalam dibatasi
+ *   setengah lebar pilihan sehingga dua zona TAK PERNAH tumpang-tindih. Dulu keduanya kotak 48dp berpusat: saat berdekatan, handle
+ *   yang digambar belakangan memenangkan seluruh area tumpang-tindih dan handle satunya tak bisa diambil.
+ * - Akumulasi geser terjadi di ruang fraksi lewat `currentFraction`, diisi ulang dari [fraction] tiap awal geser dan dijepit ke
+ *   [validRange] yang persis sama dgn yang diterapkan pemanggil, sehingga tak ada overshoot yang harus "dikejar" saat arah dibalik.
+ * [onDragEnd] menerima fraksi akhir (dipakai pemanggil untuk seek pratinjau akurat-frame).
  */
 @Composable
 private fun TrimHandle(
+    isStart: Boolean,
     fraction: Float,
     validRange: ClosedFloatingPointRange<Float>,
     trackWidthPx: Float,
+    /** Lebar pilihan trim saat ini (px); membatasi lebar batang dan zona sentuh sisi dalam agar dua handle tak bertabrakan. */
+    selectionWidthPx: Float,
     handleWidth: Dp,
-    handleWidthPx: Float,
     trackHeight: Dp,
     color: Color,
-    /** Batch 46 (Prioritas 7 — Accessibility): TalkBack label for this handle, e.g. "Batas awal potongan, 0:03". Was previously unreachable/nameless to a screen reader — this Box only had a raw pointerInput drag detector, no semantics node at all. */
+    /** Batch 46 (Prioritas 7 — Accessibility): label TalkBack handle ini, mis. "Batas awal potongan, 0:03". */
     label: String,
     onDragStart: () -> Unit,
-    onFractionChange: (Float) -> Unit
+    onFractionChange: (Float) -> Unit,
+    onDragEnd: (Float) -> Unit
 ) {
-    // PERF: this is the single hottest piece of state in the whole
-    // screen — it's written on every raw onDrag pointer-move event, easily
-    // dozens of times a second while a user's finger is moving. A boxed
-    // Float here means an allocation per pointer-move; mutableFloatStateOf
-    // stores the primitive directly.
+    // PERF: state terpanas di layar (ditulis tiap gerak pointer); mutableFloatStateOf menyimpan primitif tanpa alokasi per gerak.
     var currentFraction by remember { mutableFloatStateOf(fraction) }
 
-    // BUG FIX: trackWidthPx and validRange both change over the handle's
-    // lifetime (track width settles after first layout; validRange shifts
-    // whenever the other handle moves) without a drag necessarily being in
-    // progress. Reading them through rememberUpdatedState instead of
-    // capturing them directly in the pointerInput key means the active
-    // gesture detector coroutine always sees the latest values on its next
-    // onDrag callback, without needing to restart — restarting mid-drag
-    // would silently drop whatever finger movement was already in
-    // progress, which is its own separate "gesture just stops working"
-    // defect this also closes off.
+    // trackWidthPx dan validRange berubah selama hidup handle tanpa geseran berlangsung (lebar lintasan baru mapan setelah layout
+    // pertama; validRange bergeser saat handle satunya bergerak). Dibaca lewat rememberUpdatedState agar korutin geser yang sedang
+    // jalan selalu melihat nilai terbaru tanpa restart (restart di tengah geseran membuang gerakan jari yang sudah terjadi).
+    // Batch 99 (user: posisi/trim video "selalu ke-reset"): `pointerInput(Unit)` menjalankan SATU korutin lama; lambda yang
+    // ditangkapnya milik komposisi PERTAMA, jadi `trimRange` di dalamnya basi dan menggeser satu handle mengembalikan handle
+    // lainnya ke nilai lama. Semua callback/nilai kini dibaca lewat rememberUpdatedState.
     val latestTrackWidthPx = rememberUpdatedState(trackWidthPx)
     val latestValidRange = rememberUpdatedState(validRange)
-    // Batch 99 (user: posisi/trim video "selalu ke-reset"): `pointerInput(Unit)` menjalankan SATU korutin lama; lambda
-    // `onFractionChange` yang ditangkapnya adalah milik komposisi PERTAMA, jadi `trimRange.endInclusive` di dalamnya basi:
-    // menggeser handle awal mengembalikan handle akhir ke nilai lama (dan sebaliknya). Semua callback/nilai kini dibaca lewat
-    // rememberUpdatedState.
     val latestFraction = rememberUpdatedState(fraction)
     val latestOnDragStart = rememberUpdatedState(onDragStart)
     val latestOnFractionChange = rememberUpdatedState(onFractionChange)
+    val latestOnDragEnd = rememberUpdatedState(onDragEnd)
 
-    // BUG FIX: touch target used to be exactly the visible bar's width
-    // (16dp) — well under Android's 48dp minimum recommended touch target,
-    // making the handle genuinely hard to grab precisely (easy to miss,
-    // which reads as "the drag doesn't work right" even though the drag
-    // logic itself was fine in that instance). The invisible outer hit box
-    // is widened to 48dp while the visible bar inside stays the original
-    // width, so the control doesn't look any different.
-    val touchTargetWidth = 48.dp
-    val touchTargetWidthPx = with(LocalDensity.current) { touchTargetWidth.toPx() }
-    val handleWidthPxLocal = handleWidthPx
-
-    // BUG FIX (reported: handle looks asymmetric, gets thinner toward the
-    // ends): the visible bar used to just be centered on `fraction *
-    // trackWidthPx` with no clamp of its own. Near the two extremes
-    // (fraction close to 0f or 1f) that center point puts up to half the
-    // 16dp bar outside [0, trackWidthPx] — and since the parent Box clips
-    // to the track's rounded shape (needed so the bar never overhangs past
-    // the filmstrip's rounded corners), that overhanging half gets sliced
-    // off. The bar doesn't move, but less and less of it is left
-    // *unclipped* as it nears an edge, which reads as it thinning out.
-    // Fix: compute how far the visible bar would want to sit outside
-    // [0, trackWidthPx - handleWidthPx] and cancel exactly that with an
-    // inner offset, so the full-width bar itself never crosses the track
-    // boundary — nothing left for the clip to cut into, at any fraction.
-    val barCorrectionPx = if (trackWidthPx > 0f) {
-        val desiredBarLeft = fraction * trackWidthPx - handleWidthPxLocal / 2f
-        val clampedBarLeft = desiredBarLeft.coerceIn(0f, (trackWidthPx - handleWidthPxLocal).coerceAtLeast(0f))
-        clampedBarLeft - desiredBarLeft
-    } else 0f
+    val density = LocalDensity.current
+    val halfSelectionPx = (selectionWidthPx / 2f).coerceAtLeast(0f)
+    val barWidthPx = minOf(with(density) { handleWidth.toPx() }, halfSelectionPx)
+    val outerTouchPx = with(density) { 28.dp.toPx() }
+    val innerTouchPx = minOf(with(density) { 20.dp.toPx() }, halfSelectionPx)
+    val edgePx = fraction * trackWidthPx
+    // Zona sentuh: handle awal [edge - luar, edge + dalam]; handle akhir [edge - dalam, edge + luar]. Batang menempel di sisi dalam tepi.
+    val hitLeftPx = if (isStart) edgePx - outerTouchPx else edgePx - innerTouchPx
+    val barLeftInHitPx = if (isStart) outerTouchPx else innerTouchPx - barWidthPx
+    val barShape = if (isStart) {
+        androidx.compose.foundation.shape.AbsoluteRoundedCornerShape(topLeft = 10.dp, bottomLeft = 10.dp, topRight = 2.dp, bottomRight = 2.dp)
+    } else {
+        androidx.compose.foundation.shape.AbsoluteRoundedCornerShape(topLeft = 2.dp, bottomLeft = 2.dp, topRight = 10.dp, bottomRight = 10.dp)
+    }
 
     Box(
         modifier = Modifier
-            // BUG FIX: Modifier.offset() mirrors its x offset in RTL
-            // layouts (this app declares android:supportsRtl="true"), but
-            // detectHorizontalDragGestures reports dragAmount in raw, un-mirrored
-            // physical-pixel space. Mixing the two meant a right-to-left
-            // locale would have dragged handles backwards relative to the
-            // finger. absoluteOffset never mirrors, matching the
-            // coordinate space the drag delta actually arrives in.
-            .absoluteOffset {
-                IntOffset((fraction * trackWidthPx - touchTargetWidthPx / 2).roundToInt(), 0)
-            }
-            .width(touchTargetWidth)
+            // Modifier.offset() mencerminkan offset-x pada layout RTL (app ini `supportsRtl="true"`), sedangkan
+            // detectHorizontalDragGestures melaporkan dragAmount dalam ruang piksel fisik. absoluteOffset tak mencerminkan,
+            // sesuai ruang koordinat delta geser.
+            .absoluteOffset { IntOffset(hitLeftPx.roundToInt(), 0) }
+            .width(with(density) { (outerTouchPx + innerTouchPx).toDp() })
             .height(trackHeight)
             .semantics { contentDescription = label }
-            // Batch 102 (user: gulir tak merespons di area tertentu): `detectDragGestures` (2D) mengonsumsi seretan ke ARAH MANA PUN begitu
-            // lewat touchSlop, jadi seretan vertikal yg dimulai di handle (48dp x 56dp, dua buah) tak pernah sampai ke gulir halaman.
+            // Batch 102 (user: gulir tak merespons di area tertentu): `detectDragGestures` (2D) mengonsumsi seretan ke ARAH MANA PUN
+            // begitu lewat touchSlop, sehingga seretan vertikal yg dimulai di handle tak pernah sampai ke gulir halaman.
             // `detectHorizontalDragGestures` hanya mengambil seretan horizontal; vertikal diteruskan ke induk.
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -4115,6 +4102,8 @@ private fun TrimHandle(
                         currentFraction = latestFraction.value
                         latestOnDragStart.value()
                     },
+                    onDragEnd = { latestOnDragEnd.value(currentFraction) },
+                    onDragCancel = { latestOnDragEnd.value(currentFraction) },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         val range = latestValidRange.value
@@ -4123,22 +4112,18 @@ private fun TrimHandle(
                         latestOnFractionChange.value(currentFraction)
                     }
                 )
-            },
-        contentAlignment = Alignment.Center
+            }
     ) {
-        // The actually-visible handle — same size/appearance as before,
-        // centered inside the touch target by default, then nudged back
-        // inward by barCorrectionPx whenever centering it would have
-        // pushed part of it past the track's edge.
+        // Batang yang terlihat; tepi luarnya = titik trim, tak pernah melewati batas lintasan (tak perlu koreksi/penjepit lagi).
         Box(
             Modifier
-                .absoluteOffset { IntOffset(barCorrectionPx.roundToInt(), 0) }
-                .width(handleWidth)
+                .absoluteOffset { IntOffset(barLeftInHitPx.roundToInt(), 0) }
+                .width(with(density) { barWidthPx.toDp() })
                 .height(trackHeight)
-                .background(color, RoundedCornerShape(6.dp)),
+                .background(color, barShape),
             contentAlignment = Alignment.Center
         ) {
-            // Small grip mark so the handle doesn't read as just a plain bar.
+            // Garis genggam kecil agar handle tak tampak sebagai batang polos.
             Box(
                 Modifier
                     .width(2.dp)

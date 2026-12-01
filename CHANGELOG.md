@@ -1,5 +1,17 @@
 # Changelog
 
+## Batch 127: handle trim tidak lagi meleset + pratinjau trim diputar dari awal potongan
+
+User (2 Des 2026, Video ke GIF): "handle kegemukan jadi trim sering meleset" dan "preview video yang di trim tidak pernah benar-benar diputar dari awal bagian trim".
+
+**Akar masalah (dari kode):** (1) `TrimHandle` memakai batang 16dp berpusat di titik trim dan zona sentuh 48dp berpusat untuk kedua handle: tepi yang terlihat meleset +-8dp (~0,5 dtk pada klip 21,6 dtk), dan saat berdekatan handle yang digambar belakangan memenangkan seluruh area tumpang-tindih. (2) `seekPreview` selalu `CLOSEST_SYNC` (keyframe terdekat, bisa sebelum/sesudah awal potongan); `togglePlay` hanya mengulang bila posisi di luar rentang; setelah menggeser handle akhir pratinjau diparkir 150 ms sebelum akhir sehingga Play hanya memutar 150 ms.
+
+**Perubahan (1 berkas kode, `MainActivity.kt`; `VideoEditorPreview` + `TrimHandle`, berlaku di Resizer/GIF/Kompres):**
+- Handle: titik trim = tepi LUAR handle (sama dgn tepi bingkai aksen); batang 10dp (dari 16dp) dan mengecil bila pilihan sempit; zona sentuh 28dp ke luar + 20dp ke dalam (dibatasi setengah lebar pilihan) sehingga dua zona tak pernah tumpang-tindih; koreksi tepi `barCorrectionPx` dan param `handleWidthPx` dihapus; `TrimHandle` +`isStart`, +`selectionWidthPx`, +`onDragEnd`.
+- Pratinjau: `playFromTrimStart` (menyala saat video baru, handle digeser, putaran selesai; padam saat user memindahkan posisi di linimasa atau mulai memutar) -> Play mulai tepat di awal potongan (seek `EXACT`); handle dilepas -> seek `EXACT` ke titik trim (selama menggeser tetap `CLOSEST_SYNC`); pratinjau dengan trim tersimpan langsung ke awal potongan; polling berhenti tepat di akhir potongan (tidur <= sisa waktu, maks 100 ms). Scrub/ketuk linimasa tetap mempertahankan posisi (Batch 99).
+
+**Verifikasi:** kotlinc parse 0 galat sintaks (sisa galat = noise tanpa classpath, sama dgn sebelum perubahan); detekt 0 (`MainActivity.kt`, kontrol positif terbukti mendeteksi); kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, perilaku di HP (ketepatan handle, Play dari awal potongan, kehalusan seek `EXACT` pada video 1080p).
+
 ## Batch 126: palet kontinu — Target ukuran mendarat di 97-99% target
 
 Tangkapan layar user (v125): Target 14 MB -> 12,9 MB; percobaan 31,9% -> 12,9 MB tetapi 35,8% -> 15,9 MB: ukuran melompat ~3 MB karena palet turun bertingkat (63 -> 31) di 35%, sehingga pencarian tak bisa mendarat di antaranya.

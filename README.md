@@ -519,6 +519,7 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 129:** Pratinjau diparkir di awal potongan setelah handle akhir dilepas, jadi Play selalu instan (frame akhir hanya terlihat selama menggeser). NOT VERIFIED di HP.
 - **Batch 128:** Play pratinjau trim tak lagi tertunda: seek EXACT dilewati bila pratinjau sudah di awal potongan, dan pratinjau kembali ke awal potongan setelah putaran selesai. NOT VERIFIED di HP.
 - **Batch 127:** Handle trim lebih tipis dgn titik trim = tepi luar handle dan zona sentuh yang tak tumpang-tindih; Play pratinjau selalu mulai tepat di awal potongan (seek EXACT), berhenti di akhir potongan. NOT VERIFIED di HP.
 - **Batch 126:** Palet Kompres kontinu: Target ukuran mendarat di 97-99% target pada uji nyata (sebelumnya sampai 89%/92% karena lompatan palet). NOT VERIFIED di HP.

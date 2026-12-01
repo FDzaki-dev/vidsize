@@ -3855,7 +3855,10 @@ private fun VideoEditorPreview(
                             playFromTrimStart = true
                             seekPreview(((newEnd * durationMs).toLong() - 150L).coerceAtLeast(0L))
                         },
-                        onDragEnd = { f -> seekPreview(((f * durationMs).toLong() - 150L).coerceAtLeast(0L), exact = true) }
+                        // Batch 129 (user: delay Play setelah handle akhir dilepas "ganggu banget"): dulu diparkir di frame akhir sehingga Play
+                        // harus loncat ke awal lewat seek EXACT (tertunda). Kini diparkir di AWAL potongan: Play instan. Frame di handle akhir
+                        // tetap terlihat selama menggeser (keyframe terdekat).
+                        onDragEnd = { _ -> seekPreview(startMs, exact = true) }
                     )
                 }
             }

@@ -1,5 +1,15 @@
 # Changelog
 
+## Batch 129: pratinjau diparkir di awal potongan setelah handle akhir dilepas
+
+User (setelah v128, menjawab tawaran opsi): "ya, ganggu banget itumah" — sisa delay Play pertama setelah handle akhir dilepas.
+
+**Akar masalah (dari kode):** handle akhir dilepas -> pratinjau diparkir di frame akhir (end-150 md) -> Play harus loncat ke awal lewat seek EXACT (bilas codec + decode ulang dari keyframe).
+
+**Perubahan (1 berkas kode, `MainActivity.kt`, `VideoEditorPreview`, 1 baris):** `onDragEnd` handle akhir kini memarkir pratinjau di awal potongan (seek EXACT selagi jeda), sama seperti handle awal; Play selalu instan. Konsekuensi disengaja: frame akhir terlihat selama menggeser handle akhir (keyframe terdekat), bukan lagi sebagai frame tepat setelah dilepas.
+
+**Verifikasi:** kotlinc parse 0 galat sintaks (jumlah galat tanpa-classpath sama dgn v128: 3446); detekt 0; kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, hilangnya semua delay Play di HP.
+
 ## Batch 128: Play pratinjau trim tak lagi tertunda (regresi Batch 127)
 
 User (setelah v127): "kenapa setiap playback selalu delay sepersekian detik?!!".

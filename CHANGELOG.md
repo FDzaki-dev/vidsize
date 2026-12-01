@@ -1,5 +1,15 @@
 # Changelog
 
+## Batch 125: Target ukuran bisa mengecilkan resolusi bila Kompres wajar tak cukup
+
+Rekaman layar user (v123/v124): klip 429 frame 540x540 Tinggi, Target 14 MB -> percobaan 70% 34,1 MB; 24,7% 20,2 MB; 10% 18,9 MB -> peringatan "tidak tercapai". Kompres saja tak bisa mencapai 14 MB pada klip ini.
+
+**Perubahan (4 berkas kode):** `GifEncoder.kt`: `GifTargetPlan` (persen maya -> persen Kompres + skala lebar; di bawah 30% Kompres terkunci dan lebar mengecil sampai 60%). `GifExporter.kt`: `export(..., shrinkToTarget)`, tiap percobaan memakai lebar terskala. `MainActivity.kt`: centang "Kecilkan resolusi bila perlu" (bawaan aktif) di panel Simpan; kartu hasil mencatat "Resolusi diturunkan dari N"; peringatan disesuaikan. `GifEncoderTest.kt`: tes `GifTargetPlan` -> 17 tes.
+
+Keputusan: aturan "jangan menurunkan resolusi otomatis" (Batch 117) dilonggarkan hanya di mode Target ukuran dengan centang eksplisit yang bisa dimatikan; FPS tidak pernah diubah otomatis.
+
+**Verifikasi:** kotlinc 0 galat; 32 tes lulus; detekt 0 (4 berkas); kurung `MainActivity.kt` seimbang; skala ukuran vs lebar terukur ~lebar^1,84; simulasi dari angka user: 14 MB tercapai ~13,7 MB di lebar ~421. NOT VERIFIED: Gradle/Compose, SpotBugs, hasil nyata di HP.
+
 ## Batch 124: ekspor mode Target ukuran lebih cepat (histogram dipakai ulang)
 
 User: "buruan". Pass decode sampel palet diulang di tiap percobaan padahal histogramnya sama.

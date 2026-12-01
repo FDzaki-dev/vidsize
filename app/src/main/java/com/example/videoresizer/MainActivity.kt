@@ -5588,6 +5588,7 @@ private fun GifScreen(
     var showResultDetail by remember { mutableStateOf(false) }
     var resultSummary by remember { mutableStateOf<GifResultSummary?>(null) }
     var targetEnabled by remember { mutableStateOf(true) }
+    var targetShrink by remember { mutableStateOf(true) }
     var targetMb by remember { mutableFloatStateOf(GIF_TARGET_MAX_MB) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
@@ -5945,6 +5946,7 @@ private fun GifScreen(
                                         quality = gifQuality,
                                         compressPercent = if (!targetEnabled && compressEnabled) compressPercent.roundToInt() else null,
                                         targetBytes = if (targetEnabled) targetMb.roundToInt() * GIF_BYTES_PER_MB else null,
+                                        shrinkToTarget = targetEnabled && targetShrink,
                                         squareStretch = true,
                                         outputFile = outFile,
                                         // Batal sungguhan: Job dibatalkan -> mesin berhenti di antara frame & menghapus berkas parsial.
@@ -5983,6 +5985,8 @@ private fun GifScreen(
                                         // Batch 118: hasil tampil sebagai kartu terstruktur di atas layar (bukan satu kalimat panjang).
                                         val usedPercent = result.compressPercentUsed
                                         val compressNote = when {
+                                            targetEnabled && result.width < effectiveWidth && usedPercent != null ->
+                                                " \u2022 Kompres otomatis $usedPercent% \u2022 Resolusi diturunkan dari $effectiveWidth"
                                             targetEnabled && usedPercent != null && usedPercent >= 100 -> " \u2022 Tanpa kompres"
                                             targetEnabled && usedPercent != null -> " \u2022 Kompres otomatis $usedPercent%"
                                             compressEnabled -> " \u2022 Kompres ${compressPercent.roundToInt()}%"
@@ -5998,7 +6002,11 @@ private fun GifScreen(
                                             },
                                             warning = when {
                                                 targetEnabled && result.targetReached == false ->
-                                                    "Target ${targetMb.roundToInt()} MB tidak tercapai walau kompres maksimum. Turunkan FPS/resolusi atau persingkat klip."
+                                                    if (targetShrink) {
+                                                        "Target ${targetMb.roundToInt()} MB tidak tercapai walau kompres dan resolusi sudah minimum. Turunkan FPS atau persingkat klip."
+                                                    } else {
+                                                        "Target ${targetMb.roundToInt()} MB tidak tercapai walau kompres maksimum. Aktifkan \"Kecilkan resolusi bila perlu\", turunkan FPS, atau persingkat klip."
+                                                    }
                                                 !targetEnabled && result.exceedsSizeWarning ->
                                                     "Melebihi 13 MB. Resolusi dan kualitas tidak diturunkan otomatis; turunkan resolusi/FPS atau perkecil persen Kompres."
                                                 else -> null
@@ -6142,8 +6150,27 @@ private fun GifScreen(
                                         valueRange = GIF_TARGET_MIN_MB..GIF_TARGET_MAX_MB,
                                         enabled = true
                                     )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .toggleable(
+                                                value = targetShrink,
+                                                role = Role.Checkbox,
+                                                onValueChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); targetShrink = it }
+                                            )
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(checked = targetShrink, onCheckedChange = null)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Kecilkan resolusi bila perlu", color = MaterialTheme.colorScheme.onSurface)
+                                    }
                                     Text(
-                                        "Kompres dicari otomatis sampai ukuran \u2264 target (resolusi dan FPS tidak berubah). Ekspor bisa 2\u20134\u00D7 lebih lama; bila target tak tercapai ada peringatan.",
+                                        if (targetShrink) {
+                                            "Kompres dicari otomatis sampai ukuran \u2264 target. Bila kompres wajar belum cukup, resolusi dikecilkan (maks 40%) dan dicatat di hasil. FPS tidak berubah. Ekspor bisa 2\u20135\u00D7 lebih lama."
+                                        } else {
+                                            "Kompres dicari otomatis sampai ukuran \u2264 target (resolusi dan FPS tidak berubah). Bila target tak tercapai ada peringatan. Ekspor bisa 2\u20135\u00D7 lebih lama."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

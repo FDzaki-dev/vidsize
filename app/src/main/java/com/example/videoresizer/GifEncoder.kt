@@ -266,6 +266,26 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
     }
 }
 
+/**
+ * Rencana satu percobaan mode Target ukuran (Batch 125): "persen maya" v (10..100) yang dicari [GifSizeTargetSearch] dipetakan ke persen
+ * Kompres nyata + skala lebar. Di atas [SHRINK_FROM] hanya Kompres yang bergerak (resolusi utuh). Bila [allowShrink] dan v < [SHRINK_FROM],
+ * Kompres dikunci di [SHRINK_FROM] dan resolusi mengecil linear sampai [MIN_SCALE] pada v = 10: kompres jauh di bawah ~30% merusak gambar
+ * lebih parah daripada resolusi sedikit lebih kecil, dan hanya inilah cara mencapai target pada klip yang berat. Tanpa [allowShrink],
+ * v < [SHRINK_FROM] tetap persen Kompres biasa dan resolusi tak pernah disentuh.
+ */
+class GifTargetPlan private constructor(val compressPercent: Double, val widthScale: Double) {
+    companion object {
+        const val SHRINK_FROM = 30.0
+        const val MIN_SCALE = 0.6
+
+        fun of(virtualPercent: Double, allowShrink: Boolean): GifTargetPlan {
+            if (!allowShrink || virtualPercent >= SHRINK_FROM) return GifTargetPlan(virtualPercent, 1.0)
+            val t = ((SHRINK_FROM - virtualPercent) / (SHRINK_FROM - GifSizeTargetSearch.MIN_PERCENT)).coerceIn(0.0, 1.0)
+            return GifTargetPlan(SHRINK_FROM, 1.0 - t * (1.0 - MIN_SCALE))
+        }
+    }
+}
+
 /** Penghitung byte yang diteruskan ke [target]; dipakai [GifStreamWriter] untuk memantau ukuran file yang sedang tumbuh. */
 private class CountingOutputStream(private val target: OutputStream) : OutputStream() {
     var count: Long = 0L

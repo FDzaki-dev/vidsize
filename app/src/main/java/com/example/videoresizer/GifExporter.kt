@@ -177,6 +177,8 @@ object GifExporter {
      *        ~50% ukuran dgn kualitas terlihat terjaga pada klip uji, Batch 119; 100 = tanpa kompres tambahan). Resolusi dan FPS tak pernah disentuh.
      * @param targetBytes mode Target ukuran (Batch 121): bukan null = persen Kompres DICARI otomatis ([GifSizeTargetSearch], maks
      *        [GifSizeTargetSearch.MAX_PASSES] encoding penuh) agar hasil <= target; [compressPercent] diabaikan. Resolusi dan FPS tak disentuh.
+     * @param shrinkToTarget hanya berlaku bersama [targetBytes] (Batch 125): true = bila kompres wajar tak cukup, resolusi dikecilkan
+     *        ([GifTargetPlan], sampai 60% lebar) agar target tercapai; false = resolusi tak pernah disentuh.
      * @param squareStretch true (bawaan, Batch 116) = keluaran persegi lebar x lebar dgn frame diregangkan; false = rasio tampil sumber.
      */
     fun export(
@@ -192,7 +194,8 @@ object GifExporter {
         quality: GifQuality = GifQuality.TINGGI,
         compressPercent: Int? = null,
         squareStretch: Boolean = true,
-        targetBytes: Long? = null
+        targetBytes: Long? = null,
+        shrinkToTarget: Boolean = false
     ): GifExportResult {
         if (endMs <= startMs || fps <= 0 || targetWidth <= 0) {
             return GifExportResult.Failure("Rentang waktu atau pengaturan tidak valid.")
@@ -227,7 +230,7 @@ object GifExporter {
                 val width = min(targetWidth, widthCap)
                 val profile = GifQualityProfile.of(quality, compressPercent)
                 if (targetBytes != null) {
-                    exportToTarget(session, width, quality, targetBytes)
+                    exportToTarget(session, width, quality, targetBytes, shrinkToTarget)
                 } else when (val outcome = encodeOnce(session, width, profile)) {
                     is Attempt.Cancelled -> {
                         runCatching { outputFile.delete() }
@@ -252,7 +255,7 @@ object GifExporter {
      * Mode Target ukuran (Batch 121): encode berulang (maks [GifSizeTargetSearch.MAX_PASSES]) dgn persen Kompres hasil
      * [GifSizeTargetSearch]; berkas terbaik sementara disimpan di [Session.outputFile], percobaan lain ke berkas `.try` sementara.
      */
-    private fun exportToTarget(session: Session, width: Int, quality: GifQuality, targetBytes: Long): GifExportResult {
+    private fun exportToTarget(session: Session, width: Int, quality: GifQuality, targetBytes: Long, shrink: Boolean): GifExportResult {
         val outputFile = session.outputFile
         val tryFile = File(outputFile.parentFile, outputFile.name + ".try")
         val search = GifSizeTargetSearch(targetBytes)
@@ -265,7 +268,9 @@ object GifExporter {
                 val pass = session.forPass(tryFile) { p ->
                     session.onProgress(((passIndex * PERCENT_FULL + p) / GifSizeTargetSearch.MAX_PASSES).coerceIn(0, PERCENT_FULL - 1))
                 }
-                val attempt = encodeOnce(pass, width, GifQualityProfile.ofExact(quality, percent))
+                val plan = GifTargetPlan.of(percent, shrink)
+                val passWidth = ((width * plan.widthScale).roundToInt() / 2 * 2).coerceIn(MIN_WIDTH, maxOf(width, MIN_WIDTH))
+                val attempt = encodeOnce(pass, passWidth, GifQualityProfile.ofExact(quality, plan.compressPercent))
                 session.codecUsable = pass.codecUsable
                 session.histogramCache = pass.histogramCache
                 when (attempt) {
@@ -292,7 +297,7 @@ object GifExporter {
         session.onProgress(PERCENT_FULL)
         return GifExportResult.Success(
             outputFile, done.frames, done.width, done.height, done.bytes,
-            compressPercentUsed = Math.round(chosen.percent).toInt(), targetReached = search.reached, passLog = search.summary()
+            compressPercentUsed = Math.round(GifTargetPlan.of(chosen.percent, shrink).compressPercent).toInt(), targetReached = search.reached, passLog = search.summary()
         )
     }
 

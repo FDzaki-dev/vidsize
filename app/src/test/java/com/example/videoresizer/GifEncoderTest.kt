@@ -494,6 +494,32 @@ class GifEncoderTest {
     }
 
     @Test
+    fun rencanaTarget_persenMayaDipetakeKompresDanSkalaLebar() {
+        fun check(v: Double, shrink: Boolean, percent: Double, scale: Double) {
+            val plan = GifTargetPlan.of(v, shrink)
+            assertEquals("persen @$v/$shrink", percent, plan.compressPercent, 1e-9)
+            assertEquals("skala @$v/$shrink", scale, plan.widthScale, 1e-9)
+        }
+        check(100.0, true, 100.0, 1.0)
+        check(70.0, true, 70.0, 1.0)
+        check(30.0, true, 30.0, 1.0)
+        check(20.0, true, 30.0, 0.8)
+        check(10.0, true, 30.0, 0.6)
+        // Tanpa izin mengecilkan: resolusi tak pernah disentuh, persen Kompres apa adanya.
+        check(20.0, false, 20.0, 1.0)
+        check(10.0, false, 10.0, 1.0)
+        // Skala turun monoton dan tak pernah di bawah batas.
+        var prev = 2.0
+        var v = 100.0
+        while (v >= 10.0) {
+            val scale = GifTargetPlan.of(v, true).widthScale
+            assertTrue("skala monoton @$v", scale <= prev && scale >= GifTargetPlan.MIN_SCALE)
+            prev = scale
+            v -= 0.5
+        }
+    }
+
+    @Test
     fun toleransi_tabelNaikMonoton_dan_levelDijepit() {
         assertEquals(3 * 2 * 2, GifTolerance.weighted(0))
         assertEquals(3 * 60 * 60, GifTolerance.weighted(GifTolerance.MAX_LEVEL))

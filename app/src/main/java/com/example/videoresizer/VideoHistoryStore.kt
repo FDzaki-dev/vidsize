@@ -1,9 +1,13 @@
 package com.example.videoresizer
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
+import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 
 data class VideoHistoryEntry(
     val id: String,
@@ -78,6 +82,7 @@ object VideoHistoryStore {
     private const val PREFS_NAME = "video_history"
     private const val KEY_ENTRIES = "entries"
 
+    @Synchronized
     fun add(context: Context, entry: VideoHistoryEntry) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val array = readArray(prefs)
@@ -95,13 +100,17 @@ object VideoHistoryStore {
         return result.sortedByDescending { it.createdAt }
     }
 
-    fun remove(context: Context, id: String) {
+    fun remove(context: Context, id: String) = removeAll(context, setOf(id))
+
+    /** Membuang semua entri ber-id di [ids] dalam SATU baca-tulis singkat (tak menimpa [add] yang datang di sela pemeriksaan lambat). */
+    @Synchronized
+    private fun removeAll(context: Context, ids: Set<String>) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val array = readArray(prefs)
         val filtered = JSONArray()
         for (i in 0 until array.length()) {
             val obj = array.getJSONObject(i)
-            if (obj.optString("id") != id) filtered.put(obj)
+            if (obj.optString("id") !in ids) filtered.put(obj)
         }
         prefs.edit().putString(KEY_ENTRIES, filtered.toString()).apply()
     }
@@ -109,8 +118,51 @@ object VideoHistoryStore {
     /** Deletes both the history record and its backing files (video + thumbnail copy). */
     fun deleteWithFiles(context: Context, entry: VideoHistoryEntry) {
         remove(context, entry.id)
+        deleteBackingFiles(entry)
+    }
+
+    private fun deleteBackingFiles(entry: VideoHistoryEntry) {
         runCatching { File(entry.outputFilePath).delete() }
         runCatching { File(entry.thumbnailPath).delete() }
+    }
+
+    /**
+     * Membuang entri yang salinan Galerinya ([VideoHistoryEntry.publicUri]) sudah dihapus atau dibuang ke sampah oleh app lain
+     * (Galeri, pengelola berkas), beserta berkas privat sisanya (hasil + thumbnail). Tanpa ini entri tetap tampil karena salinan
+     * privat di cache app masih ada. Entri tanpa `publicUri` tidak disentuh. Pemeriksaan (lambat) berjalan tanpa kunci; penulisan
+     * hanya membuang id yang terbukti hilang. Blocking I/O: panggil dari Dispatchers.IO.
+     *
+     * @return jumlah entri yang dibuang.
+     */
+    fun pruneMissingGalleryCopies(context: Context): Int {
+        val missing = getAll(context).filter { entry ->
+            entry.publicUri?.let { runCatching { isGalleryCopyMissing(context, it) }.getOrDefault(false) } == true
+        }
+        if (missing.isEmpty()) return 0
+        removeAll(context, missing.mapTo(HashSet()) { it.id })
+        missing.forEach { deleteBackingFiles(it) }
+        return missing.size
+    }
+
+    /**
+     * true hanya bila terbukti hilang: baris MediaStore [publicUri] sudah tak ada (query bawaan juga menyaring item di sampah)
+     * atau berkasnya tak bisa dibuka ([FileNotFoundException]). Jawaban ragu (provider tak menjawab, bukan URI `content://`) -> false,
+     * supaya entri tak terbuang karena galat sesaat.
+     */
+    private fun isGalleryCopyMissing(context: Context, publicUri: String): Boolean {
+        val uri = Uri.parse(publicUri)
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        val resolver = context.contentResolver
+        return try {
+            val rowFound = resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                ?.use { it.moveToFirst() }
+                ?: return false
+            if (!rowFound) return true
+            resolver.openFileDescriptor(uri, "r")?.close()
+            false
+        } catch (_: FileNotFoundException) {
+            true
+        }
     }
 
     private fun readArray(prefs: android.content.SharedPreferences): JSONArray {

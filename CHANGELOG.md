@@ -1,5 +1,21 @@
 # Changelog
 
+## Batch 130: Riwayat membuang entri yang salinan Galerinya sudah dihapus app lain
+
+User (2 Des 2026, setelah v129; rekaman layar + log jank): "kenapa tab riwayat masih menyimpan berkas yang sudah terhapus via eksternal app?!!".
+
+**Akar masalah (dari kode + rekaman layar):** `VideoHistoryStore.getAll()` hanya membaca JSON di SharedPreferences dan tak pernah memeriksa berkas. Tiap entri menyimpan `publicUri` (salinan Galeri di Pictures/Movies/VideoResizer) DAN salinan privat di `cacheDir` (`outputFilePath`; pada GIF `thumbnailPath` = berkas yang sama). Menghapus lewat Galeri/pengelola berkas hanya membuang baris MediaStore, jadi kartu tetap tampil (thumbnail terbaca dari salinan privat), tombol "Buka" mengarah ke URI mati (placeholder rusak "1 Jan 1970" di rekaman) dan "Bagikan" memakai URI mati. Selain itu `StudioScreen` memuat daftar sekali (`LaunchedEffect(Unit)`), sehingga kembali dari Galeri pun daftar tak diperbarui.
+
+**Perubahan (2 berkas kode):**
+- `VideoHistoryStore.kt`: `pruneMissingGalleryCopies(context)` membuang entri ber-`publicUri` yang baris MediaStore-nya sudah tak ada (query bawaan juga menyaring item di sampah) atau berkasnya tak bisa dibuka (`FileNotFoundException`), beserta berkas privatnya (hasil + thumbnail). Jawaban ragu (provider tak menjawab, bukan URI `content://`, `SecurityException`/galat lain) = entri dipertahankan. Entri tanpa `publicUri` tak disentuh. `remove(id)` kini memakai `removeAll(ids)` privat; `add`/`removeAll` `@Synchronized`; pemeriksaan lambat berjalan di luar kunci dan penulisan hanya membuang id yang terbukti hilang, supaya entri baru dari ekspor yang selesai di sela tak tertimpa.
+- `MainActivity.kt` (`StudioScreen`): daftar dimuat ulang tiap ON_RESUME (observer lifecycle; observer baru juga menerima event susulan sehingga sekaligus jadi muat awal), didahului pemangkasan di `Dispatchers.IO`; hasil yang sama tak diganti agar kartu tak recompose; id terpilih yang baru dibuang dikeluarkan dari mode pilih.
+
+**Disengaja:** entri tanpa `publicUri` (gagal publish) tak dipangkas walau berkas privatnya hilang; item yang dipulihkan dari sampah Galeri setelah terpangkas tak kembali ke Riwayat.
+
+**Log jank terlampir:** tab STUDIO hanya 1 frame (12,4 md vs tenggat 11,6; gpu 4,3 md), bukan penyebab keluhan. Tab GIF 53/53 frame melewati tenggat (dicatat di PROJECT_STATE Risiko butir 10; tak diubah).
+
+**Verifikasi:** `VideoHistoryStore.kt` dikompilasi penuh terhadap stub Android (kotlinc 0 galat) + 11 pemeriksaan perilaku lulus dgn ContentResolver palsu (baris hilang -> dibuang, FileNotFound -> dibuang, provider null/IAE/SecurityException/skema `file:` -> dipertahankan, tanpa `publicUri` -> dipertahankan, berkas privat entri terbuang terhapus, PFD ditutup, prune kedua idempoten, `add`/`remove`/`deleteWithFiles` tetap benar); detekt 0 (2 berkas, konfigurasi proyek); `MainActivity.kt` kotlinc parse 0 galat sintaks (galat tanpa-classpath 3446 -> 3459, semuanya `unresolved reference`/inferensi dari kode baru); kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, perilaku di HP dgn MediaStore nyata.
+
 ## Batch 129: pratinjau diparkir di awal potongan setelah handle akhir dilepas
 
 User (setelah v128, menjawab tawaran opsi): "ya, ganggu banget itumah" — sisa delay Play pertama setelah handle akhir dilepas.

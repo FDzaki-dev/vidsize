@@ -62,6 +62,12 @@ History and thumbnails live in the app's private cache/SharedPreferences —
 clearing the app's storage from Android settings clears Studio's history too,
 but anything already published to Gallery > Movies is unaffected either way.
 
+Batch 130: Riwayat otomatis membuang entri yang salinan Galerinya sudah
+dihapus (atau dibuang ke sampah) lewat aplikasi lain, beserta berkas privatnya;
+daftar diperiksa saat Riwayat dibuka dan setiap kali app kembali ke depan
+(mis. setelah menghapus lewat "Buka" > Galeri). Entri tanpa salinan Galeri
+(gagal dipublikasikan) tidak dipangkas.
+
 ## Video ke GIF
 A separate screen (own top-bar icon, not part of the main resize flow):
 pick a video, trim it, choose fps (30/25/20/15/10/5), resolution (output is a

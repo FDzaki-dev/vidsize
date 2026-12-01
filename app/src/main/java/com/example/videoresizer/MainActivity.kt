@@ -4635,9 +4635,6 @@ private fun StudioScreen(
     // the (very brief) empty-state flash is a fair trade for never
     // blocking a frame on disk I/O.
     var entries by remember { mutableStateOf<List<VideoHistoryEntry>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        entries = withContext(Dispatchers.IO) { VideoHistoryStore.getAll(context) }
-    }
 
     // Sweep-select (Batch 41): long-press any card to enter multi-select
     // mode, tap more cards to add/remove, then bulk-delete via the top
@@ -4648,6 +4645,33 @@ private fun StudioScreen(
     fun toggleSelected(id: String) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
         if (selectedIds.isEmpty()) selectionMode = false
+    }
+
+    // Batch 130 (user: Riwayat masih menyimpan berkas yang sudah dihapus lewat app lain): daftar dimuat ulang setiap Activity kembali
+    // ke depan (ON_RESUME; observer baru juga menerima event susulan, jadi ini sekaligus muat awal). Sebelum dibaca, entri yang salinan
+    // Galerinya sudah dihapus app lain dibuang (VideoHistoryStore.pruneMissingGalleryCopies) -- tanpa itu kartu tetap tampil karena
+    // salinan privat di cache app masih ada. Semua I/O di Dispatchers.IO; hasil yang sama tak diganti agar kartu tak recompose.
+    var reloadTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) reloadTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(reloadTick) {
+        val loaded = withContext(Dispatchers.IO) {
+            VideoHistoryStore.pruneMissingGalleryCopies(context)
+            VideoHistoryStore.getAll(context)
+        }
+        if (loaded != entries) entries = loaded
+        // Entri terpilih yang baru dibuang tak boleh tersisa di pilihan (jumlah/aksi massal memakai selectedIds).
+        val liveIds = loaded.mapTo(HashSet()) { it.id }
+        if (selectedIds.any { it !in liveIds }) {
+            selectedIds = selectedIds.filterTo(HashSet()) { it in liveIds }
+            if (selectedIds.isEmpty()) selectionMode = false
+        }
     }
 
     // UX FIX: Accidental Delete. Tapping the trash icon used to delete the

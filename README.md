@@ -519,6 +519,7 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 126:** Palet Kompres kontinu: Target ukuran mendarat di 97-99% target pada uji nyata (sebelumnya sampai 89%/92% karena lompatan palet). NOT VERIFIED di HP.
 - **Batch 125:** Target ukuran bisa mengecilkan resolusi (sampai 60% lebar) bila Kompres wajar tak cukup, lewat centang "Kecilkan resolusi bila perlu" (bawaan aktif; FPS tak diubah). NOT VERIFIED di HP.
 - **Batch 124:** Ekspor mode Target ukuran lebih cepat: histogram palet dipakai ulang antar percobaan (hasil sama). NOT VERIFIED di HP.
 - **Batch 123:** Target ukuran kini mendekati target (98-99% dalam uji; sebelumnya 89%): Kompres kontinu + pencarian persen 0,1, maks 5 encoding. NOT VERIFIED di HP.

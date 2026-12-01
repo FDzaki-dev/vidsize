@@ -100,9 +100,11 @@ class GifQualityProfile private constructor(
         private const val LOSSY_MAX = 16
 
         /** Ambang persen (inklusif) -> batas palet; di bawah semuanya 31 (palet kecil + toleransi lebih rendah = kualitas lebih baik pada ukuran sama). */
-        private const val PALETTE_255_FROM = 85
-        private const val PALETTE_127_FROM = 65
-        private const val PALETTE_63_FROM = 35
+        private const val PALETTE_255_FROM = 85.0
+        private const val PALETTE_127_FROM = 65.0
+        private const val PALETTE_63_FROM = 35.0
+        private const val PALETTE_MAX = 255
+        private const val PALETTE_MIN = 31
 
         /** [compressPercent] null = Kompres mati; selain itu dijepit ke 10..100 (100 = tanpa kompres tambahan). */
         fun of(quality: GifQuality, compressPercent: Int?): GifQualityProfile =
@@ -110,6 +112,24 @@ class GifQualityProfile private constructor(
 
         /** Persen pecahan (mode Target ukuran, Batch 123): sama dgn [of] tetapi toleransi disetel halus; 100 = tanpa kompres. */
         fun ofExact(quality: GifQuality, percent: Double): GifQualityProfile = build(quality, percent)
+
+        /**
+         * Batas palet KONTINU terhadap persen (Batch 126): interpolasi linear antar titik 255 @ 85, 127 @ 65, 63 @ 35, 31 @ 10 (di atas 85 tetap
+         * 255). Dulu bertingkat (255/127/63/31) dan lompatan ukuran ~20% di tiap ambang membuat pencarian Target ukuran tak bisa mendarat dekat
+         * target (hasil user: 31,9% -> 12,9 MB tetapi 35,8% -> 15,9 MB).
+         */
+        fun paletteCap(percent: Double): Int {
+            val cap = when {
+                percent >= PALETTE_255_FROM -> PALETTE_MAX
+                percent >= PALETTE_127_FROM -> lerp(percent, PALETTE_127_FROM, PALETTE_255_FROM, 127, PALETTE_MAX)
+                percent >= PALETTE_63_FROM -> lerp(percent, PALETTE_63_FROM, PALETTE_127_FROM, 63, 127)
+                else -> lerp(percent, MIN_COMPRESS_PERCENT.toDouble(), PALETTE_63_FROM, 31, 63)
+            }
+            return cap.coerceIn(PALETTE_MIN, PALETTE_MAX)
+        }
+
+        private fun lerp(percent: Double, fromPercent: Double, toPercent: Double, fromValue: Int, toValue: Int): Int =
+            Math.round(fromValue + (toValue - fromValue) * (percent - fromPercent) / (toPercent - fromPercent)).toInt()
 
         private fun build(quality: GifQuality, compressPercent: Double?): GifQualityProfile {
             val percent = compressPercent?.coerceIn(MIN_COMPRESS_PERCENT.toDouble(), MAX_COMPRESS_PERCENT.toDouble())
@@ -119,12 +139,7 @@ class GifQualityProfile private constructor(
             val x = (MAX_COMPRESS_PERCENT - percent) / PERCENT_PER_STEP
             val extraLevels = EXTRA_LEVELS_PER_STEP * x
             val lossy = minOf(LOSSY_MAX, Math.round(LOSSY_FIRST_STEP + LOSSY_PER_STEP * x).toInt())
-            val paletteCap = when {
-                percent >= PALETTE_255_FROM -> 255
-                percent >= PALETTE_127_FROM -> 127
-                percent >= PALETTE_63_FROM -> 63
-                else -> 31
-            }
+            val paletteCap = paletteCap(percent)
             val levelFraction = (quality.level + extraLevels).coerceAtMost(GifTolerance.MAX_LEVEL.toDouble())
             val level = Math.round(levelFraction).toInt()
             return GifQualityProfile(
@@ -258,8 +273,8 @@ class GifSizeTargetSearch(private val targetBytes: Long) {
         /** Bidik sedikit di bawah target supaya galat model tak membuat percobaan berikutnya melampaui target. */
         private const val AIM_FRACTION = 0.985
 
-        /** Kemiringan ln(ukuran) per poin persen (klip uji: 0,010 - 0,036); batas kewajaran kemiringan terukur. */
-        private const val DEFAULT_SLOPE = 0.02
+        /** Kemiringan ln(ukuran) per poin persen (klip uji: 0,010 - 0,036; klip user v125: 0,012 - 0,013); batas kewajaran kemiringan terukur. */
+        private const val DEFAULT_SLOPE = 0.013
         private const val MIN_SLOPE = 0.004
         private const val MAX_SLOPE = 0.2
         private const val BYTES_PER_MB = 1_000_000.0

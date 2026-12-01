@@ -379,10 +379,25 @@ class GifEncoderTest {
         // Kompres 100% = sama dgn Kompres mati; 90% = ringan; 70% = kuat tapi tetap bersih (Batch 119-120); 10% = paling agresif.
         check(GifQualityProfile.of(GifQuality.TINGGI, 100), 255, true, 0, false, 0, "Tinggi+100")
         check(GifQualityProfile.of(GifQuality.TINGGI, 90), 255, false, 1, true, 8, "Tinggi+90")
-        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 127, false, 3, true, 16, "Tinggi+70")
-        check(GifQualityProfile.of(GifQuality.STANDAR, 70), 127, false, 7, true, 16, "Standar+70")
+        check(GifQualityProfile.of(GifQuality.TINGGI, 70), 159, false, 3, true, 16, "Tinggi+70")
+        check(GifQualityProfile.of(GifQuality.STANDAR, 70), 159, false, 7, true, 16, "Standar+70")
         check(GifQualityProfile.of(GifQuality.TINGGI, 10), 31, false, 9, true, 16, "Tinggi+10")
         check(GifQualityProfile.of(GifQuality.RENDAH, 10), 31, false, GifTolerance.MAX_LEVEL, true, 16, "Rendah+10")
+        // Palet KONTINU (Batch 126): titik jangkar tepat, tanpa lompatan besar antar langkah 0,5%.
+        assertEquals(255, GifQualityProfile.paletteCap(100.0))
+        assertEquals(255, GifQualityProfile.paletteCap(85.0))
+        assertEquals(127, GifQualityProfile.paletteCap(65.0))
+        assertEquals(63, GifQualityProfile.paletteCap(35.0))
+        assertEquals(31, GifQualityProfile.paletteCap(10.0))
+        var prevCap = Int.MAX_VALUE
+        var pc = 100.0
+        while (pc >= 10.0) {
+            val cap = GifQualityProfile.paletteCap(pc)
+            assertTrue("palet turun monoton @$pc", cap <= prevCap)
+            if (prevCap != Int.MAX_VALUE) assertTrue("tanpa lompatan besar @$pc (${prevCap - cap})", prevCap - cap <= 4)
+            prevCap = cap
+            pc -= 0.5
+        }
         // Persen di luar rentang dijepit.
         check(GifQualityProfile.of(GifQuality.TINGGI, 5), 31, false, 9, true, 16, "Tinggi+5")
         check(GifQualityProfile.of(GifQuality.TINGGI, 500), 255, true, 0, false, 0, "Tinggi+500")

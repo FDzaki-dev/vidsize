@@ -1,5 +1,15 @@
 # Changelog
 
+## Batch 126: palet kontinu — Target ukuran mendarat di 97-99% target
+
+Tangkapan layar user (v125): Target 14 MB -> 12,9 MB; percobaan 31,9% -> 12,9 MB tetapi 35,8% -> 15,9 MB: ukuran melompat ~3 MB karena palet turun bertingkat (63 -> 31) di 35%, sehingga pencarian tak bisa mendarat di antaranya.
+
+**Perubahan (2 berkas kode):** `GifEncoder.kt`: `GifQualityProfile.paletteCap(percent)` interpolasi linear (255 @ 85, 127 @ 65, 63 @ 35, 31 @ 10) menggantikan ambang bertingkat; `GifSizeTargetSearch.DEFAULT_SLOPE` 0,013 (dari klip user). `GifEncoderTest.kt`: ekspektasi palet 70% = 159; tes palet kontinu.
+
+**Uji nyata (encode sungguhan, klip gerak-tinggi):** 10 kasus (Tinggi/Standar x 3,0/4,5/5,5/6,5/8,0 MB): semua 97-99% target dalam 3-4 percobaan (sebelumnya terburuk 89%).
+
+**Verifikasi:** kotlinc 0 galat; 32 tes lulus; detekt 0 (2 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, hasil nyata di HP.
+
 ## Batch 125: Target ukuran bisa mengecilkan resolusi bila Kompres wajar tak cukup
 
 Rekaman layar user (v123/v124): klip 429 frame 540x540 Tinggi, Target 14 MB -> percobaan 70% 34,1 MB; 24,7% 20,2 MB; 10% 18,9 MB -> peringatan "tidak tercapai". Kompres saja tak bisa mencapai 14 MB pada klip ini.

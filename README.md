@@ -46,9 +46,10 @@ Tap the gallery icon in the top bar to open **Studio** — every video you've
 resized in this app, each with:
 - A thumbnail (first frame of the exported file).
 - The aspect ratio / resolution / rotation / mute settings used.
-- **Edit ulang**: reopens the original source video on the main screen with
-  the same trim range and settings already applied, ready to tweak and
-  re-render. This needs the source video to still be reachable. The app
+- **Edit ulang**: opens a chooser of re-edit options (Batch 131, see below).
+  The **Resize ulang** option reopens the original source video on the main
+  screen with the same trim range and settings already applied, ready to
+  tweak and re-render. This needs the source video to still be reachable. The app
   requests a persistable read permission on the video when it's first picked,
   but **Android's Photo Picker generally does not grant persistable access**
   (by design — it's meant to be a one-time, privacy-scoped grant), so
@@ -61,6 +62,14 @@ resized in this app, each with:
 History and thumbnails live in the app's private cache/SharedPreferences —
 clearing the app's storage from Android settings clears Studio's history too,
 but anything already published to Gallery > Movies is unaffected either way.
+
+Batch 131: **Edit ulang** membuka lembar pilihan, bukan hanya Resize. Entri
+video: Resize ulang (pengaturan sama), Edit hasil ini, Kompres hasil ini,
+Jadikan GIF dari hasil ini, Kompres video sumber, Jadikan GIF dari video
+sumber. Entri GIF: Atur ulang GIF, Resize video sumber, Kompres video sumber.
+Pilihan "hasil" membuka berkas hasil sebagai sumber baru. Hasil edit ulang
+selalu disimpan sebagai berkas BARU (nama baru + entri Riwayat baru); berkas
+hasil/sumber sebelumnya tidak pernah diubah atau ditimpa.
 
 Batch 130: Riwayat otomatis membuang entri yang salinan Galerinya sudah
 dihapus (atau dibuang ke sampah) lewat aplikasi lain, beserta berkas privatnya;

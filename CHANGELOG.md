@@ -1,5 +1,22 @@
 # Changelog
 
+## Batch 133: tema "Midnight Forest" dikoreksi dari hijau/teal ke biru tengah malam yang dingin
+
+User (2 Des 2026, setelah v132; tangkapan layar Beranda tema Midnight Forest): "saya expect ada warna biru tengah malam 🌃 yang vibes nya cold sih, bukan warna teal....".
+
+**Akar masalah (dari tangkapan layar + kode):** palet Batch 132 = zamrud `#4ADE98` + teal bulan `#7FE5E0` di atas hijau pinus `#0F2B25`; latar, kartu, ubin, ikon, dan ornamen semuanya hijau/teal. Tangkapan layar yang sama membuktikan v132 terkompilasi dan tema itu tampil di HP.
+
+**Perubahan (5 berkas kode; HANYA warna, nama/enum/kunci simpan/bentuk/tipografi/komposisi ornamen tetap):**
+- `Color.kt`: palet `Forest*` -> dua warna senada biru es `#78B0FF` (hue 215) + biru embun beku `#B9CCFF` (hue 224) di atas biru malam `#0D1C36`; kartu `#1A2F52`, varian `#091428`, teks `#E8F0FF`/`#AFC2E6`, tinta `#06132B`, outline `#3A5A8C`. Tak ada hue teal/hijau (160-200) tersisa.
+- `Theme.kt`: `ForestColors` (`primaryContainer` `#1B3F7A`, `secondaryContainer` `#25356B`, lima `withContainers` `#0B1730`..`#29456F`).
+- `Depth.kt`: `ForestDepth` (badan `#2B4B82`->`#182D55`, sumur `#0A1530`/`#1B3260`, bayangan `#010612`, sorot `#BCD2FF`).
+- `Ornaments.kt`: latar `forestBackdrop` (gradien `#11295A`->`#0D1C36`->`#050C1D`, cahaya bulan + kabut biru embun/biru es, tiga lapis pinus biru malam `#18356A`/`#0A1A38`/`#040C1E`, vinyet `#02060F`), ornamen kartu + hero. Konstanta privat `ForestMint`/`ForestTeal` diganti nama `ForestIce`/`ForestFrost` (+ `ForestMoon` `#EAF2FF`); "kunang-kunang" kini bintik es berpendar (fungsi `firefly` tetap).
+- `MainActivity.kt`: hanya satu baris komentar.
+
+**Disengaja:** tak ada efek/animasi baru, tak ada bake tambahan (beban GPU sama dgn v132; aturan Batch 83/98); dibedakan dari Midnight Blue Glass (indigo + sekunder cyan) dgn biru baja dingin tanpa cyan/ungu.
+
+**Verifikasi:** detekt 0 (5 berkas, konfigurasi proyek); kotlinc tanpa classpath pada 5 berkas tema = 1484 galat, multiset galat IDENTIK dgn v132 (0 galat sintaks); `MainActivity.kt` selisih 1 baris komentar; tak ada sisa hex/identifier hijau-teal Forest; kontras dihitung (teks/latar 14,8:1, teks/kartu 11,7:1, tinta/biru es 8,3:1, tinta/ujung gradien hero 11,2:1, biru embun/`primaryContainer` 6,5:1); nuansa palet dicek lewat mock PIL (BUKAN render Compose). **NOT VERIFIED:** kompilasi Gradle/Compose, lintDebug, SpotBugs, tampilan biru di HP.
+
 ## Batch 132: tombol "Batalkan" tak lagi terpecah + tema baru "Midnight Forest"
 
 User (2 Des 2026, setelah v131; tangkapan layar Resize/Edit Video + log jank): "perbaiki tampilan button yang aneh (mis. Batal kan, dst). lalu buat tema baru yaitu "Midnight Forest", dengan perpaduan 2 warna senada berserta ornamen yang khas".

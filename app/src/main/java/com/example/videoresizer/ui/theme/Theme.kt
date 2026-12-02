@@ -183,16 +183,17 @@ private val CosmicShapes = Shapes(
     extraLarge = RoundedCornerShape(36.dp)
 )
 
-// Batch 132: Midnight Forest. Palet gelap (hijau pinus malam + zamrud + teal bulan); wadah Material opak, makin ke "tinggi" makin terang.
-// primaryContainer = zamrud tua (teks teal di atasnya, kontras 5,9:1), secondaryContainer = teal tua.
+// Batch 132/133: Midnight Forest. Palet gelap (biru malam + biru es + biru embun beku, dingin; Batch 133 mengganti hijau/teal);
+// wadah Material opak, makin ke "tinggi" makin terang.
+// primaryContainer = biru malam tua (teks biru embun di atasnya, kontras 6,5:1), secondaryContainer = indigo malam.
 private val ForestColors = darkColorScheme(
     primary = ForestPrimary,
     onPrimary = ForestInk,
-    primaryContainer = Color(0xFF17553D),
+    primaryContainer = Color(0xFF1B3F7A),
     onPrimaryContainer = ForestSecondary,
     secondary = ForestSecondary,
     onSecondary = ForestInk,
-    secondaryContainer = Color(0xFF1D4A4A),
+    secondaryContainer = Color(0xFF25356B),
     onSecondaryContainer = ForestOnBackground,
     background = ForestBackground,
     onBackground = ForestOnBackground,
@@ -202,7 +203,7 @@ private val ForestColors = darkColorScheme(
     onSurfaceVariant = ForestOnSurfaceMuted,
     outline = ForestOutline,
     error = ForestError
-).withContainers(0xFF0F2822, 0xFF163429, 0xFF1A3D32, 0xFF20463A, 0xFF275044)
+).withContainers(0xFF0B1730, 0xFF132442, 0xFF1A2F52, 0xFF213A63, 0xFF29456F)
 
 // Organik tapi tenang (radius sedang, seragam: gambar kedalaman memakai satu radius per elemen).
 private val ForestShapes = Shapes(

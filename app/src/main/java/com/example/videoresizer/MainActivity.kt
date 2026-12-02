@@ -1233,7 +1233,7 @@ private fun HomeGemRow(
     // Aksen dipekatkan di tema terang (sama dgn HomeToolCard) supaya ikon tetap terbaca.
     // Batch 94: tema Burgundy Old Money = ikon alat seragam emas tema (aksen pink/teal/ungu per-alat merusak kesan klasik).
     // Batch 98: Cosmic Orange juga seragam (oranye tema) supaya palet antariksa tetap padu.
-    // Batch 132: Midnight Forest juga seragam (hijau zamrud tema) supaya palet hutan tetap padu.
+    // Batch 132: Midnight Forest juga seragam (biru es tema; Batch 133 dari zamrud) supaya palet hutan tetap padu.
     val tint = when {
         LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||
             LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST ->

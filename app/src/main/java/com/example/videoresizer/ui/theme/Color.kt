@@ -112,20 +112,21 @@ val CosmicInk = Color(0xFF2A1205)
 val CosmicError = Color(0xFFFF7B9C)
 val CosmicOutline = Color(0xFF5B4580)
 
-// "Midnight Forest" (Batch 132) — dua warna senada: hijau ZAMRUD (aksen utama) + teal BULAN (aksen kedua) di atas hijau pinus
-// malam yang pekat: hutan pinus di bawah cahaya bulan, kunang-kunang, kabut. Dasar tetap bernada-tengah (aturan Batch 83)
-// supaya kedalaman neumorfik terlihat; kartu = hijau pinus lebih terang dari latar, teks = putih kehijauan (kontras 13,6:1 di
-// latar, 10,5:1 di kartu), `onPrimary` = tinta hijau-hitam (hero zamrud bertinta gelap, kontras 9,7:1).
-val ForestBackground = Color(0xFF0F2B25)
-val ForestSurface = Color(0xFF1A3F35)
-val ForestSurfaceVariant = Color(0xFF0B2019)
-val ForestOnBackground = Color(0xFFE6F7EE)
-val ForestOnSurfaceMuted = Color(0xFFAFCDBF)
-val ForestPrimary = Color(0xFF4ADE98)
-val ForestSecondary = Color(0xFF7FE5E0)
-val ForestInk = Color(0xFF05231A)
+// "Midnight Forest" (Batch 132; dikoreksi Batch 133 dari hijau/teal ke BIRU TENGAH MALAM dingin) — dua warna senada: biru ES
+// (aksen utama, hue ~215) + biru EMBUN BEKU (aksen kedua, hue ~224) di atas biru malam yang pekat: hutan pinus di bawah
+// cahaya bulan dingin, bintik es, kabut. Tak ada hue teal/hijau (160-200) di palet. Dasar tetap bernada-tengah (aturan Batch 83)
+// supaya kedalaman neumorfik terlihat; kartu = biru malam lebih terang dari latar, teks = putih kebiruan (kontras 14,8:1 di
+// latar, 11,7:1 di kartu), `onPrimary` = tinta biru-hitam (hero biru es bertinta gelap, kontras 8,3:1).
+val ForestBackground = Color(0xFF0D1C36)
+val ForestSurface = Color(0xFF1A2F52)
+val ForestSurfaceVariant = Color(0xFF091428)
+val ForestOnBackground = Color(0xFFE8F0FF)
+val ForestOnSurfaceMuted = Color(0xFFAFC2E6)
+val ForestPrimary = Color(0xFF78B0FF)
+val ForestSecondary = Color(0xFFB9CCFF)
+val ForestInk = Color(0xFF06132B)
 val ForestError = Color(0xFFFF8A80)
-val ForestOutline = Color(0xFF3C6B5C)
+val ForestOutline = Color(0xFF3A5A8C)
 
 /** The gradient painted behind every screen when Midnight Blue Glass is active. */
 val MidnightBlueGlassGradient = Brush.verticalGradient(

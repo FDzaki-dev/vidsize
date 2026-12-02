@@ -183,6 +183,36 @@ private val CosmicShapes = Shapes(
     extraLarge = RoundedCornerShape(36.dp)
 )
 
+// Batch 132: Midnight Forest. Palet gelap (hijau pinus malam + zamrud + teal bulan); wadah Material opak, makin ke "tinggi" makin terang.
+// primaryContainer = zamrud tua (teks teal di atasnya, kontras 5,9:1), secondaryContainer = teal tua.
+private val ForestColors = darkColorScheme(
+    primary = ForestPrimary,
+    onPrimary = ForestInk,
+    primaryContainer = Color(0xFF17553D),
+    onPrimaryContainer = ForestSecondary,
+    secondary = ForestSecondary,
+    onSecondary = ForestInk,
+    secondaryContainer = Color(0xFF1D4A4A),
+    onSecondaryContainer = ForestOnBackground,
+    background = ForestBackground,
+    onBackground = ForestOnBackground,
+    surface = ForestSurface,
+    onSurface = ForestOnBackground,
+    surfaceVariant = ForestSurfaceVariant,
+    onSurfaceVariant = ForestOnSurfaceMuted,
+    outline = ForestOutline,
+    error = ForestError
+).withContainers(0xFF0F2822, 0xFF163429, 0xFF1A3D32, 0xFF20463A, 0xFF275044)
+
+// Organik tapi tenang (radius sedang, seragam: gambar kedalaman memakai satu radius per elemen).
+private val ForestShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
+)
+
 private val NeonShapes = Shapes(
     extraSmall = RoundedCornerShape(2.dp),
     small = RoundedCornerShape(4.dp),
@@ -214,7 +244,7 @@ private val GlassShapes = Shapes(
 )
 
 /**
- * The seven selectable visual identities (BURGUNDY_OLD_MONEY added in Batch 94, COSMIC_ORANGE in Batch 98). LIGHT/DARK are the original
+ * The eight selectable visual identities (BURGUNDY_OLD_MONEY added in Batch 94, COSMIC_ORANGE in Batch 98, MIDNIGHT_FOREST in Batch 132). LIGHT/DARK are the original
  * Material-default-shaped themes (SYSTEM resolves to one of these two
  * before reaching this function — see MainActivity's theme picker).
  * MIDNIGHT_NEON, WARM_PAPER, and MIDNIGHT_BLUE_GLASS are full alternate
@@ -222,7 +252,7 @@ private val GlassShapes = Shapes(
  * (for titles) different type style, not just a palette swap over the same
  * component shapes. MIDNIGHT_BLUE_GLASS is the app's default look.
  */
-enum class AppThemeStyle { LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE }
+enum class AppThemeStyle { LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE, MIDNIGHT_FOREST }
 
 /**
  * App theme. Defaults to following the system setting, but the caller
@@ -237,7 +267,7 @@ fun VideoResizerTheme(
 ) {
     val context = LocalContext.current
     val isDark = style == AppThemeStyle.DARK || style == AppThemeStyle.MIDNIGHT_NEON || style == AppThemeStyle.MIDNIGHT_BLUE_GLASS ||
-        style == AppThemeStyle.BURGUNDY_OLD_MONEY || style == AppThemeStyle.COSMIC_ORANGE
+        style == AppThemeStyle.BURGUNDY_OLD_MONEY || style == AppThemeStyle.COSMIC_ORANGE || style == AppThemeStyle.MIDNIGHT_FOREST
     val colorScheme = when {
         // Batch 83: warna dinamis wallpaper hanya untuk AKSEN; netral (latar/permukaan/teks) tetap dari palet tema supaya
         // kontras sorot & bayangan neumorfik terjamin (netral dinamis bisa nyaris putih/hitam -> bayangan "nyatu").
@@ -262,6 +292,7 @@ fun VideoResizerTheme(
         style == AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassColors
         style == AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyColors
         style == AppThemeStyle.COSMIC_ORANGE -> CosmicColors
+        style == AppThemeStyle.MIDNIGHT_FOREST -> ForestColors
         else -> DarkColors
     }
     val shapes = when (style) {
@@ -270,6 +301,7 @@ fun VideoResizerTheme(
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassShapes
         AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyShapes
         AppThemeStyle.COSMIC_ORANGE -> CosmicShapes
+        AppThemeStyle.MIDNIGHT_FOREST -> ForestShapes
         else -> Shapes() // Material3 defaults for LIGHT/DARK — unchanged from before this feature.
     }
     val typography = when (style) {

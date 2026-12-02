@@ -112,6 +112,21 @@ val CosmicInk = Color(0xFF2A1205)
 val CosmicError = Color(0xFFFF7B9C)
 val CosmicOutline = Color(0xFF5B4580)
 
+// "Midnight Forest" (Batch 132) — dua warna senada: hijau ZAMRUD (aksen utama) + teal BULAN (aksen kedua) di atas hijau pinus
+// malam yang pekat: hutan pinus di bawah cahaya bulan, kunang-kunang, kabut. Dasar tetap bernada-tengah (aturan Batch 83)
+// supaya kedalaman neumorfik terlihat; kartu = hijau pinus lebih terang dari latar, teks = putih kehijauan (kontras 13,6:1 di
+// latar, 10,5:1 di kartu), `onPrimary` = tinta hijau-hitam (hero zamrud bertinta gelap, kontras 9,7:1).
+val ForestBackground = Color(0xFF0F2B25)
+val ForestSurface = Color(0xFF1A3F35)
+val ForestSurfaceVariant = Color(0xFF0B2019)
+val ForestOnBackground = Color(0xFFE6F7EE)
+val ForestOnSurfaceMuted = Color(0xFFAFCDBF)
+val ForestPrimary = Color(0xFF4ADE98)
+val ForestSecondary = Color(0xFF7FE5E0)
+val ForestInk = Color(0xFF05231A)
+val ForestError = Color(0xFFFF8A80)
+val ForestOutline = Color(0xFF3C6B5C)
+
 /** The gradient painted behind every screen when Midnight Blue Glass is active. */
 val MidnightBlueGlassGradient = Brush.verticalGradient(
     listOf(GlassGradientTop, GlassGradientMid, GlassGradientBottom)

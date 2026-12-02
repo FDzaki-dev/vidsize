@@ -158,7 +158,7 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-private enum class ThemePreference { SYSTEM, LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE }
+private enum class ThemePreference { SYSTEM, LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE, MIDNIGHT_FOREST }
 private enum class Screen { HOME, MAIN, STUDIO, BATCH, GIF, COMPRESSOR, LOGCAT }
 
 private const val FRAME_STEP_CAP_NS = 24_000_000L
@@ -256,6 +256,7 @@ private fun themeLabel(pref: ThemePreference): String = when (pref) {
     ThemePreference.MIDNIGHT_BLUE_GLASS -> "Midnight Blue Glass"
     ThemePreference.BURGUNDY_OLD_MONEY -> "Burgundy Old Money"
     ThemePreference.COSMIC_ORANGE -> "Cosmic Orange"
+    ThemePreference.MIDNIGHT_FOREST -> "Midnight Forest"
 }
 
 // Kategorisasi panel setting ResizerScreen jadi tab (diminta user: "kategorikan
@@ -315,6 +316,7 @@ class MainActivity : ComponentActivity() {
                 ThemePreference.MIDNIGHT_BLUE_GLASS -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_BLUE_GLASS
                 ThemePreference.BURGUNDY_OLD_MONEY -> com.example.videoresizer.ui.theme.AppThemeStyle.BURGUNDY_OLD_MONEY
                 ThemePreference.COSMIC_ORANGE -> com.example.videoresizer.ui.theme.AppThemeStyle.COSMIC_ORANGE
+                ThemePreference.MIDNIGHT_FOREST -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_FOREST
             }
 
             // Batch 61: haptic bawaan Compose (TextHandleMove) terlalu tipis di HP; ganti SEKALI di akar supaya
@@ -1231,8 +1233,10 @@ private fun HomeGemRow(
     // Aksen dipekatkan di tema terang (sama dgn HomeToolCard) supaya ikon tetap terbaca.
     // Batch 94: tema Burgundy Old Money = ikon alat seragam emas tema (aksen pink/teal/ungu per-alat merusak kesan klasik).
     // Batch 98: Cosmic Orange juga seragam (oranye tema) supaya palet antariksa tetap padu.
+    // Batch 132: Midnight Forest juga seragam (hijau zamrud tema) supaya palet hutan tetap padu.
     val tint = when {
-        LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ->
+        LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||
+            LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST ->
             MaterialTheme.colorScheme.primary
         MaterialTheme.colorScheme.background.luminance() > 0.5f -> lerp(accent, Color.Black, 0.30f)
         else -> accent
@@ -1495,7 +1499,8 @@ private fun HomeToolCard(
     // Aksen alat dipekatkan di tema terang supaya ikon tetap terbaca di atas badan kartu yang terang.
     // Batch 94: tema Burgundy Old Money = ikon alat seragam emas tema (aksen pink/teal/ungu per-alat merusak kesan klasik).
     val tint = when {
-        LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ->
+        LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||
+            LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST ->
             MaterialTheme.colorScheme.primary
         MaterialTheme.colorScheme.background.luminance() > 0.5f -> lerp(accent, Color.Black, 0.30f)
         else -> accent
@@ -2077,17 +2082,24 @@ private fun ResizerScreen(
                                     progress = { exportProgress / 100f },
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                // Batch 132 (user: tombol "Batalkan" terpecah jadi "Batal/kan"): teks persen dulu memakan SELURUH lebar baris
+                                // (SpaceBetween tanpa bobot) sehingga tombol terjepit ke lebar minimum dan labelnya membungkus. Kini teks
+                                // berbobot 1 (boleh 2 baris) dan label tombol tak pernah membungkus.
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         "Memproses video… $exportProgress%",
                                         color = MaterialTheme.colorScheme.onBackground,
-                                        style = MaterialTheme.typography.bodyMedium
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 2,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelResize() }) { Text("Batalkan") }
+                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelResize() }) {
+                                        Text("Batalkan", maxLines = 1, softWrap = false)
+                                    }
                                 }
                                 val eta = exportEtaSeconds
                                 Text(
@@ -6042,12 +6054,12 @@ private fun GifScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.horizontalScroll(rememberScrollState())
                             ) {
-                                Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); shareGifFile(context, savedGifFile) }) { Text("Bagikan") }
+                                Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); shareGifFile(context, savedGifFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
                                 if (savedGalleryUri != null) {
-                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri") }
+                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
                                 }
                                 if (resultDetail != null) {
-                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail") }
+                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail", maxLines = 1, softWrap = false) }
                                 }
                             }
                         }
@@ -6823,16 +6835,22 @@ private fun CompressorScreen(
                             progress = { progress / 100f },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        // Batch 132: pola sama dgn dok Resizer (teks berbobot 1, label tombol tak membungkus).
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Mengompres… $progress%", color = MaterialTheme.colorScheme.onBackground)
+                            Text(
+                                "Mengompres… $progress%",
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                modifier = Modifier.weight(1f)
+                            )
                             OutlinedButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 cancelCompress()
-                            }) { Text("Batalkan") }
+                            }) { Text("Batalkan", maxLines = 1, softWrap = false) }
                         }
                     }
                 } else {
@@ -6949,9 +6967,9 @@ private fun CompressorScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
-                            Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, savedFile) }) { Text("Bagikan") }
+                            Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, savedFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
                             if (savedGalleryUri != null) {
-                                OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri") }
+                                OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
                             }
                         }
                     }

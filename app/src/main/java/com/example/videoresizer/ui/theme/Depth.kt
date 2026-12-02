@@ -293,6 +293,17 @@ private val CosmicDepth = DepthSpec(
     sheenAlpha = 0.11f, rimLightAlpha = 0.36f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
 )
 
+// Batch 132: Midnight Forest — badan hijau pinus (lebih terang dari latar), sorot = cahaya bulan hijau-pucat (bukan putih murni)
+// supaya tepi atas-kiri terkesan tersinari bulan menembus dedaunan; bayangan = hijau nyaris-hitam.
+private val ForestDepth = DepthSpec(
+    bodyHi = Color(0xFF2B5C4F), bodyLo = Color(0xFF183D33),
+    wellDark = Color(0xFF0A1F1A), wellLight = Color(0xFF1B4036),
+    shadow = Color(0xFF010806), shadowAlpha = 0.86f,
+    highlight = Color(0xFFB5F5DA), highlightAlpha = 0.22f,
+    insetShadowAlpha = 0.88f, insetHighlightAlpha = 0.20f,
+    sheenAlpha = 0.11f, rimLightAlpha = 0.36f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
+)
+
 /** Spesifikasi kedalaman per gaya tema (tetap, TIDAK bergantung warna dinamis wallpaper -> kontras sorot/bayangan terjamin). */
 fun depthSpecFor(style: AppThemeStyle): DepthSpec = when (style) {
     AppThemeStyle.LIGHT -> LightDepth
@@ -302,6 +313,7 @@ fun depthSpecFor(style: AppThemeStyle): DepthSpec = when (style) {
     AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassDepth
     AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyDepth
     AppThemeStyle.COSMIC_ORANGE -> CosmicDepth
+    AppThemeStyle.MIDNIGHT_FOREST -> ForestDepth
 }
 
 /** Gaya tema aktif (diisi `VideoResizerTheme`); dibaca komponen kedalaman & ornamen. */

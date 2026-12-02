@@ -534,6 +534,7 @@ the GitHub Actions route above is much faster in practice.
   project's Media3 version is ever bumped. If a build error appears around the watermark
   specifically, `createStaticBitmapOverlay`'s parameter order/types are the next thing
   to check — Android Studio's error will name the exact expected signature.
+- **Batch 132:** tombol "Batalkan" di dok progres Resize/Kompres tak lagi terpecah jadi "Batal/kan" (teks berbobot, label tak membungkus); tema ke-8 "Midnight Forest" — zamrud + teal bulan di atas hijau pinus malam, ornamen hutan pinus (bulan, berkas sinar, kabut, tiga lapis pinus, kunang-kunang). NOT VERIFIED di CI/HP; detail di CHANGELOG Batch 132.
 - **Batch 129:** Pratinjau diparkir di awal potongan setelah handle akhir dilepas, jadi Play selalu instan (frame akhir hanya terlihat selama menggeser). NOT VERIFIED di HP.
 - **Batch 128:** Play pratinjau trim tak lagi tertunda: seek EXACT dilewati bila pratinjau sudah di awal potongan, dan pratinjau kembali ke awal potongan setelah putaran selesai. NOT VERIFIED di HP.
 - **Batch 127:** Handle trim lebih tipis dgn titik trim = tepi luar handle dan zona sentuh yang tak tumpang-tindih; Play pratinjau selalu mulai tepat di awal potongan (seek EXACT), berhenti di akhir potongan. NOT VERIFIED di HP.

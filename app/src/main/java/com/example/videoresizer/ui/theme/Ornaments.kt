@@ -35,7 +35,8 @@ import kotlin.random.Random
  * Batch 83: ornamen khas tiap tema. Semua digambar dengan Canvas (tanpa aset/PNG), deterministik (Random berbenih tetap,
  * jadi posisi tak "berkedip" saat rekomposisi) dan statis (tanpa animasi -> tanpa biaya baterai).
  *  - Latar layar penuh   : [themeBackdrop]   (aurora kaca / grid synthwave / kertas bergaris / rasi bintang / blob pastel /
- *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / peta bintang astrolab + nebula + gerhana [Batch 98])
+ *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / peta bintang astrolab + nebula + gerhana [Batch 98] /
+ *                          hutan pinus malam: bulan, berkas sinar, kabut, tiga lapis pinus, kunang-kunang [Batch 132])
  *  - Motif di tiap kartu : [drawCardOrnament] (dipanggil otomatis oleh DepthCard & permukaan timbul bergaya)
  *  - Seni kartu hero     : [drawHeroArt]
  */
@@ -114,6 +115,7 @@ private fun DrawScope.drawThemeBackdrop(b: ThemeBackdrop) {
         AppThemeStyle.LIGHT -> lightBackdrop(b.accent)
         AppThemeStyle.BURGUNDY_OLD_MONEY -> burgundyBackdrop()
         AppThemeStyle.COSMIC_ORANGE -> cosmicBackdrop()
+        AppThemeStyle.MIDNIGHT_FOREST -> forestBackdrop()
     }
 }
 
@@ -649,6 +651,135 @@ private fun DrawScope.cosmicBackdrop() {
     drawPath(ruler, CosmicOrange.copy(alpha = 0.16f), style = Stroke(width = u))
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Batch 132 — Midnight Forest: "hutan pinus di bawah bulan". Semua vektor Canvas (tanpa aset), statis, deterministik (Random berbenih).
+//  - Latar : gradien malam teal -> pinus + cahaya bulan (cincin, busur sabit, berkas sinar miring) + bintang + kabut tipis +
+//            TIGA lapis barisan pinus (jauh -> dekat, makin gelap; tiap lapis = SATU Path) + kunang-kunang berpendar + vinyet.
+//  - Kartu : tiga pinus mungil terpotong tepi kanan-bawah + dua kunang-kunang kanan-atas.
+//  - Hero  : bulan sabit tinta + dua lapis pinus tinta di kanan + kilau kunang-kunang.
+
+private val ForestMint = Color(0xFF4ADE98)
+private val ForestTeal = Color(0xFF7FE5E0)
+private val ForestMoon = Color(0xFFE9FFF3)
+
+/**
+ * Pinus siluet: tiga tingkat segitiga bertumpuk (menyempit ke atas) + batang; alas batang di ([cx], [baseY]), tinggi total [ht].
+ * Winding searah jarum jam (sama dgn [addBox]) supaya isi NonZero menyatu tanpa lubang.
+ */
+private fun Path.addPine(cx: Float, baseY: Float, ht: Float) {
+    val trunkH = ht * 0.10f
+    val tierBase = baseY - trunkH
+    val tierH = (ht - trunkH) * 0.446f
+    val halfBottom = ht * 0.30f
+    for (i in 0 until 3) {
+        val bottom = tierBase - i * tierH * 0.62f
+        val half = halfBottom * (1f - 0.26f * i)
+        moveTo(cx, bottom - tierH)
+        lineTo(cx + half, bottom)
+        lineTo(cx - half, bottom)
+        close()
+    }
+    addBox(cx - ht * 0.03f, tierBase - 1f, ht * 0.06f, trunkH + 1f)
+}
+
+/** Barisan pinus di [baseY] sepanjang lebar [w]: jarak [step] (+ goyang acak), tinggi acak [hMin]..[hMax]; deterministik via [rnd]. */
+private fun Path.addPineRow(rnd: Random, w: Float, baseY: Float, step: Float, hMin: Float, hMax: Float) {
+    var x = -step * 0.5f
+    while (x <= w + step * 0.5f) {
+        addPine(x + (rnd.nextFloat() - 0.5f) * step * 0.5f, baseY, hMin + rnd.nextFloat() * (hMax - hMin))
+        x += step
+    }
+}
+
+/** Pita kabut horizontal (gradien vertikal transparan -> teal -> transparan) setebal 2 x [half] berpusat di [y]. */
+private fun DrawScope.forestMist(y: Float, half: Float, alpha: Float) {
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, ForestTeal.copy(alpha = alpha), Color.Transparent), startY = y - half, endY = y + half),
+        topLeft = Offset(0f, y - half),
+        size = Size(size.width, 2f * half)
+    )
+}
+
+/** Kunang-kunang: pendar radial berjari-jari [r] + inti terang kecil. */
+private fun DrawScope.firefly(c: Offset, r: Float, color: Color, glow: Float) {
+    orb(c, r, color, glow)
+    drawCircle(ForestMoon.copy(alpha = 0.90f), r * 0.14f, c)
+}
+
+private fun DrawScope.forestBackdrop() {
+    val w = size.width
+    val h = size.height
+    val u = 1.dp.toPx()
+    drawRect(Brush.verticalGradient(0f to Color(0xFF0E3238), 0.45f to Color(0xFF0F2B25), 1f to Color(0xFF061914)))
+    // Cahaya bulan teal kanan-atas, kabut zamrud kiri-tengah dan tepi bawah.
+    orb(Offset(w * 0.86f, h * 0.07f), w * 0.95f, ForestTeal, 0.20f)
+    orb(Offset(w * 0.02f, h * 0.46f), w * 0.75f, ForestMint, 0.12f)
+    orb(Offset(w * 0.55f, h), w, ForestMint, 0.16f)
+    // Bintang: titik redup/terang + kilau empat-arah (satu Path), hanya di langit (separuh atas).
+    val rnd = Random(32)
+    roundDots(scatter(rnd, 44, w, h * 0.55f), ForestMoon.copy(alpha = 0.32f), 1.3f * u)
+    roundDots(scatter(rnd, 14, w, h * 0.45f), ForestMoon.copy(alpha = 0.60f), 2f * u)
+    val glints = Path()
+    repeat(5) { glints.addStar4(Offset(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.40f), (3.5f + rnd.nextFloat() * 3f) * u) }
+    drawPath(glints, ForestMoon.copy(alpha = 0.50f), style = Fill)
+    // Bulan (hanya cincin + busur sabit terang, tanpa piringan, supaya tombol header tetap jelas) di kanan-atas.
+    val mc = Offset(w * 0.90f, h * 0.05f)
+    val mr = w * 0.12f
+    drawCircle(ForestTeal.copy(alpha = 0.34f), mr, mc, style = Stroke(width = 1.2f * u))
+    drawCircle(ForestTeal.copy(alpha = 0.12f), mr * 1.36f, mc, style = Stroke(width = u))
+    drawArc(
+        ForestMoon.copy(alpha = 0.80f), 100f, 120f, false, Offset(mc.x - mr, mc.y - mr), Size(2f * mr, 2f * mr),
+        style = Stroke(width = 3f * u, cap = StrokeCap.Round)
+    )
+    // Tiga berkas sinar bulan miring ke kiri-bawah, memudar menjauhi bulan.
+    val reach = h * 0.80f
+    val beams = Path()
+    for (k in 0..2) {
+        val a = (108f + k * 14f) * DEG_TO_RAD
+        val half = (3.5f + k * 1.5f) * DEG_TO_RAD
+        beams.moveTo(mc.x, mc.y)
+        beams.lineTo(mc.x + cos(a - half) * reach, mc.y + sin(a - half) * reach)
+        beams.lineTo(mc.x + cos(a + half) * reach, mc.y + sin(a + half) * reach)
+        beams.close()
+    }
+    drawPath(
+        beams,
+        Brush.linearGradient(listOf(ForestTeal.copy(alpha = 0.11f), Color.Transparent), start = mc, end = Offset(mc.x - w * 0.25f, mc.y + reach)),
+        style = Fill
+    )
+    // Tiga lapis barisan pinus: jauh (lebih terang, berkabut) -> tengah -> dekat (terpotong tepi bawah, paling gelap).
+    forestMist(h * 0.66f, h * 0.06f, 0.07f)
+    drawPath(
+        Path().apply { addPineRow(Random(5), w, h * 0.80f, 26f * u, 60f * u, 100f * u) },
+        Color(0xFF17463B).copy(alpha = 0.60f), style = Fill
+    )
+    forestMist(h * 0.82f, h * 0.05f, 0.09f)
+    drawPath(
+        Path().apply { addPineRow(Random(6), w, h * 0.91f, 34f * u, 80f * u, 135f * u) },
+        Color(0xFF0B241E).copy(alpha = 0.85f), style = Fill
+    )
+    forestMist(h * 0.93f, h * 0.04f, 0.08f)
+    drawPath(
+        Path().apply { addPineRow(Random(7), w, h + 4f * u, 52f * u, 110f * u, 190f * u) },
+        Color(0xFF04140F).copy(alpha = 0.95f), style = Fill
+    )
+    // Kunang-kunang berpendar (zamrud, sesekali teal) di antara pepohonan.
+    val fr = Random(77)
+    repeat(16) {
+        val c = Offset(fr.nextFloat() * w, h * (0.30f + fr.nextFloat() * 0.66f))
+        firefly(c, (7f + fr.nextFloat() * 8f) * u, if (it % 3 == 0) ForestTeal else ForestMint, 0.55f)
+    }
+    drawRect(
+        Brush.radialGradient(
+            0f to Color.Transparent,
+            0.35f to Color.Transparent,
+            1f to Color(0xFF020A07).copy(alpha = 0.55f),
+            center = Offset(w / 2f, h * 0.40f),
+            radius = maxOf(w, h) * 0.85f
+        )
+    )
+}
+
 /**
  * Motif kecil di permukaan kartu timbul (dipotong ke bentuk kartu): kilau kaca / braket neon / jahitan kertas /
  * titik bintang / cincin pastel.
@@ -743,6 +874,18 @@ internal fun DrawScope.drawCardOrnament(style: AppThemeStyle, accent: Color, r: 
                 glints.addStar4(Offset(w - 40f * u, 36f * u), 3f * u)
                 drawPath(glints, CosmicStar.copy(alpha = 0.55f), style = Fill)
                 roundDots(listOf(Offset(w - 14f * u, 40f * u), Offset(w - 52f * u, 18f * u)), CosmicStar.copy(alpha = 0.35f), 1.6f * u)
+            }
+            AppThemeStyle.MIDNIGHT_FOREST -> {
+                // Tiga pinus mungil terpotong tepi kanan-bawah + dua kunang-kunang berpendar di kanan-atas.
+                val mint = if (accent == Color.Unspecified) ForestMint else accent
+                val th = minOf(h * 0.55f, 46f * u)
+                val pines = Path()
+                pines.addPine(w - 16f * u, h + 2f * u, th)
+                pines.addPine(w - 36f * u, h + 2f * u, th * 0.70f)
+                pines.addPine(w - 52f * u, h + 2f * u, th * 0.50f)
+                drawPath(pines, mint.copy(alpha = 0.14f), style = Fill)
+                firefly(Offset(w - 24f * u, 22f * u), 9f * u, mint, 0.40f)
+                firefly(Offset(w - 46f * u, 36f * u), 6f * u, ForestTeal, 0.34f)
             }
         }
     }
@@ -845,6 +988,34 @@ fun DrawScope.drawHeroArt(style: AppThemeStyle) {
             glints.addStar4(Offset(w * 0.46f, h - 30f * u), 4f * u)
             drawPath(glints, ink.copy(alpha = 0.42f), style = Fill)
             roundDots(listOf(Offset(w * 0.70f, h - 24f * u), Offset(w - 52f * u, h - 56f * u), Offset(w * 0.52f, 46f * u)), ink.copy(alpha = 0.40f), 2f * u)
+        }
+        AppThemeStyle.MIDNIGHT_FOREST -> {
+            // Hero = zamrud (gradien aksen) -> seni dgn TINTA hijau-hitam: bulan sabit + cincin, dua lapis pinus di kanan, kilau kunang-kunang.
+            val ink = ForestInk
+            val mc = Offset(w - 56f * u, 46f * u)
+            val mr = 20f * u
+            drawCircle(ink.copy(alpha = 0.22f), mr, mc, style = Stroke(width = u))
+            drawCircle(ink.copy(alpha = 0.12f), mr * 1.45f, mc, style = Stroke(width = u))
+            drawArc(
+                ink.copy(alpha = 0.80f), 100f, 130f, false, Offset(mc.x - mr, mc.y - mr), Size(2f * mr, 2f * mr),
+                style = Stroke(width = 4.5f * u, cap = StrokeCap.Round)
+            )
+            val farTrees = Path()
+            farTrees.addPine(w * 0.66f, h + 2f * u, h * 0.50f)
+            farTrees.addPine(w * 0.80f, h + 2f * u, h * 0.48f)
+            farTrees.addPine(w * 0.93f, h + 2f * u, h * 0.44f)
+            drawPath(farTrees, ink.copy(alpha = 0.22f), style = Fill)
+            val nearTrees = Path()
+            nearTrees.addPine(w * 0.73f, h + 2f * u, h * 0.40f)
+            nearTrees.addPine(w * 0.87f, h + 2f * u, h * 0.46f)
+            nearTrees.addPine(w - 4f * u, h + 2f * u, h * 0.34f)
+            drawPath(nearTrees, ink.copy(alpha = 0.50f), style = Fill)
+            val glints = Path()
+            glints.addStar4(Offset(w * 0.58f, 28f * u), 5f * u)
+            glints.addStar4(Offset(w - 26f * u, h * 0.52f), 6f * u)
+            glints.addStar4(Offset(w * 0.52f, h - 36f * u), 4f * u)
+            drawPath(glints, ink.copy(alpha = 0.42f), style = Fill)
+            roundDots(listOf(Offset(w * 0.70f, h * 0.36f), Offset(w * 0.60f, h * 0.70f), Offset(w - 40f * u, h * 0.30f)), ink.copy(alpha = 0.40f), 2f * u)
         }
     }
 }

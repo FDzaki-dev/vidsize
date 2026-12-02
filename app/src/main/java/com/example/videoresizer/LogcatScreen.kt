@@ -66,13 +66,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.videoresizer.ui.theme.DepthIconButton
+import com.example.videoresizer.ui.theme.FitText
 import com.example.videoresizer.ui.theme.rememberThemeBackdrop
 import com.example.videoresizer.ui.theme.themeBackdrop
 import java.text.DateFormat
@@ -239,12 +239,11 @@ fun LogcatScreen(onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
+                    // Batch 134: judul app bar bertinggi tetap -> dikecilkan sampai muat (FitText), tak pernah dipotong "…".
+                    FitText(
                         "Logcat Aplikasi",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.SemiBold
                     )
                 },
                 navigationIcon = {
@@ -316,7 +315,7 @@ fun LogcatScreen(onBack: () -> Unit) {
                         }
                     }
                     HistoryRow(
-                        title = if (entry.name.startsWith("${LogcatSource.FILE_PREFIX}_")) LOG_TITLE else entry.name,
+                        title = if (LogcatSource.isLogFile(entry.name)) LOG_TITLE else entry.name,
                         detail = detail,
                         onShare = { share(entry) },
                         onDelete = {
@@ -584,16 +583,12 @@ private fun HistoryRow(title: String, detail: String, onShare: () -> Unit, onDel
                     title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = scheme.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = scheme.onBackground
                 )
                 Text(
                     detail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = scheme.onSurfaceVariant
                 )
             }
             IconButton(onClick = onShare) {

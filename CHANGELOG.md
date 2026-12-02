@@ -1,5 +1,23 @@
 # Changelog
 
+## Batch 134: penanda "Vidsize" pada setiap log logcat app + teks tak lagi dipotong "…"
+
+User (2 Des 2026, setelah v133; berkas `logcat_20261202_082623_*.txt` app 1.159, Android 16): "beri marker pada setiap logcat milik app biar gak ketukar project lain. sekalian perbaiki seluruh teks yang terindikasi mengalami ellipsis!!".
+
+**Marker (`LogcatSource.kt`, `LogcatScreen.kt`):**
+- Berkas paket log baru = `Vidsize_logcat_<ts>_<uuid>.txt` (dulu `logcat_*`, tanpa penanda proyek). `listHistory` kini 3 pola (`Vidsize_logcat_%`, `logcat_%` lama, `dump_%` lama) dan `LogcatSource.isLogFile` dipakai layar untuk judul baris riwayat, sehingga berkas lama tetap muncul.
+- Header: `Aplikasi: Vidsize (<package>)` + baris `Marker:`; judul bagian `===== Vidsize: <judul> =====`; SETIAP baris bagian logcat (`APP_LOG`, `ALL_BUFFERS`, termasuk stacktrace bagian gagal) diawali `[Vidsize] ` (isi baris tetap mentah, tak ada penjelasan buatan). Keluaran `dumpsys` (gfxinfo/meminfo) tak diberi awalan.
+- Tag `Log.*` `LogcatSource` -> `VidsizeLogcatSource`; semua tag app kini berawalan `Vidsize`.
+- Tak diubah: `crash_*`/`error_*`/`jank_*` (retensi + dokumen merujuk awalan itu; judul isinya sudah memuat "Vidsize").
+
+**Ellipsis (`MainActivity.kt`, `VideoPickerScreen.kt`, `LogcatScreen.kt`, `ui/theme/FitText.kt` BARU):**
+- Semua `TextOverflow.Ellipsis` (17 titik) dihapus. Tempat bertinggi tetap -> `FitText`: judul app bar (Beranda/Logcat/Pemilih video), label + deskripsi kartu alat Beranda (tinggi 152dp), label aksi kartu Riwayat (4 slot sama lebar). `FitText` mengecilkan huruf bertahap sampai 72%; bila masih tak muat, batas baris dilepas sehingga teks utuh membungkus. `VideoPickerScreen.kt` memakai salinan privat `PickerFitTitle` (berkas itu MANDIRI di ArchUnit).
+- Tempat yang tingginya boleh mengikuti isi -> membungkus penuh tanpa `maxLines`: judul/subjudul/detail kartu Riwayat, "Permata tersembunyi" + deskripsi, baris alat, nama berkas/folder di Pemilih video, judul/detail baris riwayat Logcat, nama berkas Ekspor Batch (dulu terpotong diam-diam oleh `maxLines = 1`).
+- Tak diubah (bukan elipsis): label tab kustom (`softWrap=false`, `Visible`), tombol `softWrap=false`, `OutlinedTextField` `singleLine`.
+- Konsekuensi disengaja: tinggi kartu Riwayat tak lagi seragam (menggantikan keputusan Batch 103); bake kedalaman dibuat per tinggi yang muncul.
+
+**Verifikasi:** detekt 0 (5 berkas, konfigurasi proyek); kotlinc tanpa classpath (5 berkas + `ui/theme`): galat bertipe-sintaks 31 -> 31 (identik v133, semuanya `variable expected` dari delegasi tanpa classpath), selisih galat hanya `unresolved reference`/`cannot infer` dari kode baru; harness Kotlin murni (replika logika, BUKAN kode asli) memeriksa konstanta bertemplate, nama berkas, `isLogFile`, awalan per baris. **NOT VERIFIED:** kompilasi Gradle/Compose, lintDebug, SpotBugs, ArchUnit, tampilan di HP (termasuk keterbacaan `FitText` di font besar dan dampak tinggi kartu Riwayat pada bake).
+
 ## Batch 133: tema "Midnight Forest" dikoreksi dari hijau/teal ke biru tengah malam yang dingin
 
 User (2 Des 2026, setelah v132; tangkapan layar Beranda tema Midnight Forest): "saya expect ada warna biru tengah malam 🌃 yang vibes nya cold sih, bukan warna teal....".

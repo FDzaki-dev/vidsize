@@ -25,6 +25,9 @@ import rikka.shizuku.Shizuku
  *  - Shizuku: perintah dijalankan sebagai `shell` (uid 2000) sehingga bisa membaca semua buffer + `--uid` (termasuk proses
  *    sebelumnya) dan memanggil `dumpsys` (gfxinfo/meminfo) — butuh izin Shizuku yang diberikan pengguna.
  * Keluaran dibaca baris demi baris; hanya [MAX_LINES] baris TERAKHIR per bagian yang dipertahankan.
+ *
+ * Penanda proyek (Batch 134, supaya berkas dari proyek lain tak tertukar): nama berkas berawalan `Vidsize_logcat_`, header memuat
+ * app + package, judul bagian membawa [APP_MARKER], dan SETIAP baris bagian logcat diawali [LINE_MARKER] (isi baris tetap mentah).
  */
 
 /** Status Shizuku untuk UI. */
@@ -55,15 +58,32 @@ object LogcatSource {
     /** Riwayat dipangkas ke sejumlah ini (terbaru dipertahankan) setiap selesai mengumpulkan. */
     const val MAX_HISTORY = 30
 
-    private const val TAG = "LogcatSource"
+    /** Tag log seragam berawalan "Vidsize" (Batch 134): baris `Log.*` app ini mudah disaring dari proyek lain. */
+    private const val TAG = "VidsizeLogcatSource"
 
-    /** Awalan nama berkas paket log (sama dengan nama lama Batch 106/107 supaya berkas lama tetap muncul di riwayat). */
-    const val FILE_PREFIX = "logcat"
+    /** Nama proyek sebagai penanda (Batch 134): ada di nama berkas, header, judul bagian, dan awalan tiap baris logcat. */
+    const val APP_MARKER = "Vidsize"
+
+    /** Awalan yang ditempel pada SETIAP baris bagian logcat di berkas paket; isi baris sesudahnya tetap mentah. */
+    const val LINE_MARKER = "[$APP_MARKER] "
+
+    /** Awalan nama berkas paket log BARU (Batch 134): `Vidsize_logcat_<ts>_<uuid>.txt`. */
+    const val FILE_PREFIX = "${APP_MARKER}_logcat"
+
+    /** Awalan nama berkas lama (Batch 106-133, tanpa penanda proyek); tetap dikenali supaya berkas lama muncul di riwayat. */
+    private const val LEGACY_FILE_PREFIX = "logcat"
 
     /** Folder yang sama dengan `CrashLogger` (konstanta dikembarkan: berkas ini sengaja mandiri). */
     private const val RELATIVE_DIR = "Documents/VideoResizer/logs/"
     private const val SHARE_DIR = "logcat"
     private const val SHARE_KEEP = 4
+
+    /** True bila [name] = berkas paket log app ini (nama baru berpenanda proyek atau nama lama Batch 106-133). */
+    fun isLogFile(name: String): Boolean = name.startsWith("${FILE_PREFIX}_") || name.startsWith("${LEGACY_FILE_PREFIX}_")
+
+    /** Bagian yang barisnya berasal dari `logcat`: tiap barisnya diberi [LINE_MARKER] (keluaran `dumpsys` tetap mentah apa adanya). */
+    private fun isLogcatSection(section: LogSection): Boolean =
+        section == LogSection.APP_LOG || section == LogSection.ALL_BUFFERS
 
     // ------------------------------------------------------------------ perintah
 
@@ -213,7 +233,7 @@ object LogcatSource {
     }
 
     /**
-     * Menulis [results] (header + satu penanda per bagian) ke `logcat_<ts>_<uuid>.txt` lewat MediaStore, ditulis berpenyangga; berkas
+     * Menulis [results] (header + satu penanda per bagian) ke `Vidsize_logcat_<ts>_<uuid>.txt` lewat MediaStore, ditulis berpenyangga; berkas
      * gagal = dihapus. Bagian gagal ditulis sebagai stacktrace mentah tanpa penjelasan buatan.
      */
     private fun writeLog(context: Context, results: List<SectionResult>) {
@@ -232,13 +252,18 @@ object LogcatSource {
             out.bufferedWriter(Charsets.UTF_8).use { writer ->
                 writer.write(headerFor(context, results))
                 for (result in results) {
-                    writer.write("===== ${result.section.title} =====")
+                    writer.write("===== $APP_MARKER: ${result.section.title} =====")
                     writer.newLine()
-                    if (result.error != null) {
-                        writer.write(Log.getStackTraceString(result.error))
-                        writer.newLine()
+                    val marked = isLogcatSection(result.section)
+                    val failure = result.error
+                    // Stacktrace bagian gagal ikut diberi penanda per baris (isi tetap mentah), supaya klaim header berlaku untuk SEMUA baris.
+                    val rawLines = if (failure != null) {
+                        Log.getStackTraceString(failure).trimEnd().lines() + result.lines
+                    } else {
+                        result.lines
                     }
-                    for (line in result.lines) {
+                    for (line in rawLines) {
+                        if (marked) writer.write(LINE_MARKER)
                         writer.write(line)
                         writer.newLine()
                     }
@@ -255,6 +280,8 @@ object LogcatSource {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
         return buildString {
             appendLine("=== Vidsize Paket log ===")
+            appendLine("Aplikasi: $APP_MARKER (${context.packageName})")
+            appendLine("Marker: setiap baris bagian logcat diawali \"${LINE_MARKER.trim()}\"")
             appendLine("Timestamp: ${Date()}")
             appendLine("App version: ${info?.versionName}")
             appendLine("OS: Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
@@ -266,11 +293,15 @@ object LogcatSource {
 
     // ------------------------------------------------------------------ riwayat
 
-    /** Riwayat = berkas `logcat_*` (paket log) + `dump_*` (lama, Batch 106/107) milik app ini di folder log, terbaru dulu. Melempar bila MediaStore menolak kueri. */
+    /**
+     * Riwayat = berkas `Vidsize_logcat_*` (paket log) + `logcat_*` (nama lama sebelum Batch 134) + `dump_*` (lama, Batch 106/107)
+     * milik app ini di folder log, terbaru dulu. Melempar bila MediaStore menolak kueri.
+     */
     fun listHistory(context: Context): List<LogEntry> {
         val projection = arrayOf(FileColumns._ID, FileColumns.DISPLAY_NAME, FileColumns.SIZE, FileColumns.DATE_ADDED)
-        val selection = "${FileColumns.RELATIVE_PATH} = ? AND (${FileColumns.DISPLAY_NAME} LIKE ? OR ${FileColumns.DISPLAY_NAME} LIKE ?)"
-        val args = arrayOf(RELATIVE_DIR, "${FILE_PREFIX}_%.txt", "dump_%.txt")
+        val selection = "${FileColumns.RELATIVE_PATH} = ? AND " +
+            "(${FileColumns.DISPLAY_NAME} LIKE ? OR ${FileColumns.DISPLAY_NAME} LIKE ? OR ${FileColumns.DISPLAY_NAME} LIKE ?)"
+        val args = arrayOf(RELATIVE_DIR, "${FILE_PREFIX}_%.txt", "${LEGACY_FILE_PREFIX}_%.txt", "dump_%.txt")
         val entries = ArrayList<LogEntry>()
         context.contentResolver.query(
             MediaStore.Files.getContentUri("external"), projection, selection, args, "${FileColumns.DATE_ADDED} DESC"

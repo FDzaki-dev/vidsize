@@ -132,6 +132,7 @@ import com.example.videoresizer.ui.theme.DepthSize
 import com.example.videoresizer.ui.theme.DepthSlider
 import com.example.videoresizer.ui.theme.DepthSwitch
 import com.example.videoresizer.ui.theme.DepthWell
+import com.example.videoresizer.ui.theme.FitText
 import com.example.videoresizer.ui.theme.LocalDepthSpec
 import com.example.videoresizer.ui.theme.LocalThemeStyle
 import com.example.videoresizer.ui.theme.VideoResizerTheme
@@ -989,12 +990,11 @@ private fun ToolTopBar(
     TopAppBar(
         modifier = if (scrollState != null) Modifier.scrollable(scrollState, Orientation.Vertical, reverseDirection = true) else Modifier,
         title = {
-            Text(
+            // Batch 134: judul app bar bertinggi tetap -> dikecilkan sampai muat (FitText), tak pernah dipotong "…".
+            FitText(
                 title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.SemiBold
             )
         },
         navigationIcon = {
@@ -1165,16 +1165,12 @@ private fun HomeHiddenGems(onOpenGif: () -> Unit, onOpenBatch: () -> Unit, onOpe
                 Text(
                     "Permata tersembunyi",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     "Alat yang jarang dipakai",
                     style = MaterialTheme.typography.bodySmall,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = muted
                 )
             }
             Icon(
@@ -1266,16 +1262,12 @@ private fun HomeGemRow(
             Text(
                 label,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 desc,
                 style = MaterialTheme.typography.bodySmall,
-                color = muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                color = muted
             )
         }
         Icon(
@@ -1524,20 +1516,18 @@ private fun HomeToolCard(
                 Icon(icon, contentDescription = null, tint = tint)
             }
             Column {
-                Text(
+                // Batch 134: kartu bertinggi tetap (152dp) -> FitText (kecilkan sampai muat), bukan potong "…".
+                FitText(
                     label,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
+                FitText(
                     desc,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }
@@ -3204,7 +3194,6 @@ private fun BatchScreen(onBack: () -> Unit) {
                                     item.displayName,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 1,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -5095,7 +5084,10 @@ private val historyThumbCache = object : android.util.LruCache<String, Bitmap>(8
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
 }
 
-/** Batch 103: tiga baris ringkas kartu Riwayat; semua `maxLines = 1` supaya tinggi kartu SERAGAM (satu bake kedalaman dipakai bersama). */
+/**
+ * Batch 103: tiga baris ringkas kartu Riwayat. Batch 134: baris-barisnya TIDAK lagi dibatasi satu baris (dulu `maxLines = 1` + "…"
+ * memotong judul/detail panjang); teks membungkus penuh, jadi tinggi kartu mengikuti isi dan bake kedalaman dibuat per tinggi yang muncul.
+ */
 private class HistoryLabels(val title: String, val subtitle: String, val detail: String)
 
 private fun historyEntryLabels(entry: VideoHistoryEntry): HistoryLabels {
@@ -5152,7 +5144,8 @@ private fun HistoryAction(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Batch 134: label aksi (4 slot sama lebar) = satu baris dikecilkan sampai muat, tinggi kartu tetap seragam; tak dipotong "…".
+        FitText(label, color = color, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -5246,23 +5239,17 @@ private fun StudioEntryCard(
                             labels.title,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
                             labels.subtitle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
                             labels.detail,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }

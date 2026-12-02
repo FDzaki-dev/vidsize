@@ -34,11 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -258,11 +261,10 @@ private fun VideoRow(video: DeviceVideo, onClick: () -> Unit) {
             VideoRowThumbnail(uri = video.uri, id = video.id, modifier = Modifier.size(64.dp))
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
+                // Batch 134: nama berkas membungkus penuh (dulu satu baris + "…" memotong nama video yang panjang).
                 Text(
                     video.displayName,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(4.dp))
@@ -311,8 +313,6 @@ private fun FolderRow(folder: DeviceFolder, onClick: () -> Unit) {
                 Text(
                     folder.bucketName,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(4.dp))
@@ -358,6 +358,40 @@ private fun PickerEmptyState(text: String) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
+
+/**
+ * Batch 134: judul app bar pemilih (bertinggi tetap) tak pernah dipotong "…": satu baris, huruf dikecilkan bertahap sampai 72%;
+ * bila masih tak muat, batas baris dilepas supaya seluruh nama folder tetap tampil. Salinan lokal karena berkas ini sengaja MANDIRI
+ * (ArchUnit: tak boleh bergantung ke berkas proyek lain, termasuk `ui.theme.FitText`).
+ */
+@Composable
+private fun PickerFitTitle(title: String) {
+    val fontScale = LocalDensity.current.fontScale
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val style = LocalTextStyle.current
+    var scale by remember(title, style, fontScale, screenWidthDp) { mutableFloatStateOf(1f) }
+    var unbounded by remember(title, style, fontScale, screenWidthDp) { mutableStateOf(false) }
+    val baseSize = style.fontSize
+    Text(
+        title,
+        fontWeight = FontWeight.SemiBold,
+        style = if (baseSize.isSpecified && scale < 1f) style.copy(fontSize = baseSize * scale) else style,
+        maxLines = if (unbounded) Int.MAX_VALUE else 1,
+        overflow = TextOverflow.Clip,
+        onTextLayout = { layout ->
+            if (layout.hasVisualOverflow && !unbounded) {
+                if (baseSize.isSpecified && scale > PICKER_TITLE_MIN_SCALE) {
+                    scale = (scale * PICKER_TITLE_STEP).coerceAtLeast(PICKER_TITLE_MIN_SCALE)
+                } else {
+                    unbounded = true
+                }
+            }
+        }
+    )
+}
+
+private const val PICKER_TITLE_MIN_SCALE = 0.72f
+private const val PICKER_TITLE_STEP = 0.9f
 
 /**
  * Full-screen in-app video picker — replaces the OS Photo Picker
@@ -419,14 +453,7 @@ internal fun VideoPickerScreen(
         // bar (bawah + sisi) dipasang di sini; inset status bar ditangani TopAppBar (windowInsets bawaan M3).
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
             TopAppBar(
-                title = {
-                    Text(
-                        openFolder?.bucketName ?: "Pilih Video",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
+                title = { PickerFitTitle(openFolder?.bucketName ?: "Pilih Video") },
                 navigationIcon = {
                     IconButton(onClick = { if (openFolder != null) openFolder = null else onCancel() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")

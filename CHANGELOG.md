@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 151: refactor UI premium tahap 4a (Kompres, GIF)
+
+- Tombol dan progres Kompres pindah ke dok tetap di bawah.
+- Jarak halaman GIF dan Kompres disamakan dengan Resizer; kepala seksi Tingkat Kompresi.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 150: tab serempak dan thumbnail tak hitam
 
 - Warna teks dan garis bawah tab ikut meluncur bersama penanda.
@@ -89,10 +95,3 @@
 
 - Panel hanya memuat status Lulus/Gagal dan lini masa, keduanya bisa dilipat (`.github/scripts/ringkasan.sh`).
 - Ringkasan setup-gradle dan anotasi notice dimatikan. Isi artifact laporan tidak berubah.
-
-## Batch 136: workflow Laporan paralel + label artifact baru
-
-- Matrix 5 part, part sementara digabung lalu dihapus; logika dipindah ke `.github/scripts/`.
-- Laporan +MARKERS, ENV_RAW, detektDebug, lint lengkap, stack tes, deprecation Gradle, assembleDebug, durasi job.
-- Artifact: `VS_report_batch-<B>_run-<N>`, isi `laporan-untuk-claude.txt`.
-- Kedua workflow: cache read-only saat push, concurrency cancel. NOT VERIFIED di CI.

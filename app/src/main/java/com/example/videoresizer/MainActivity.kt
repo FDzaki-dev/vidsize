@@ -6236,8 +6236,8 @@ private fun GifScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(gifScrollState)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (selectedUri == null || durationMs <= 0) {
                 VideoPickerCard(
@@ -6973,6 +6973,146 @@ private fun CompressorScreen(
                 scrollState = compressorScrollState
             )
         },
+        // Batch 151: aksi utama di DOK TETAP (pola sama dgn Resizer): tombol/progres selalu terlihat tanpa menggulir.
+        bottomBar = {
+            if (selectedUri != null && durationMs > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scrollable(compressorScrollState, Orientation.Vertical, reverseDirection = true)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .depthRaised(LocalDepthSpec.current, RoundedCornerShape(26.dp), DepthSize.MEDIUM)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                        if (isProcessing) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DepthProgressBar(
+                                    progress = { progress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                // Batch 132: pola sama dgn dok Resizer (teks berbobot 1, label tombol tak membungkus).
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Mengompres… $progress%",
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 2,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        cancelCompress()
+                                    }) { Text("Batalkan", maxLines = 1, softWrap = false) }
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    val uri = selectedUri ?: return@Button
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    isProcessing = true
+                                    progress = 0
+                                    message = null
+                                    resultFile = null
+                                    galleryUri = null
+                                    val id = UUID.randomUUID().toString()
+                                    val outFile = File(context.cacheDir, "compressed_$id.mp4")
+                                    val request = CompressRequest(
+                                        sourceUri = uri,
+                                        outputFile = outFile,
+                                        sourceWidth = sourceWidth,
+                                        sourceHeight = sourceHeight,
+                                        sourceDurationMs = durationMs,
+                                        sourceFileSizeBytes = sourceSizeBytes,
+                                        sourceFps = sourceFps,
+                                        sourceHasAudio = sourceHasAudio,
+                                        sourceAudioBitrateBps = sourceAudioBitrateBps,
+                                        trimStartMs = startMs,
+                                        trimEndMs = endMs,
+                                        level = level
+                                    )
+                                    // BUG FIX (Batch 31): jalankan lewat foreground
+                                    // service yang sama dengan ResizerScreen/BatchScreen
+                                    // agar proses kompres video besar tidak dibunuh OS
+                                    // saat app di-background, dan progresnya terlihat
+                                    // di notifikasi — screen ini sebelumnya tidak
+                                    // memakainya sama sekali.
+                                    ExportForegroundService.start(context)
+                                    activeTransformer = VideoResizer(context).compress(
+                                        request,
+                                        onProgress = { p ->
+                                            progress = p
+                                            ExportForegroundService.updateProgress(context, p)
+                                        },
+                                        onDone = { result ->
+                                            isProcessing = false
+                                            activeTransformer = null
+                                            ExportForegroundService.stop(context)
+                                            when (result) {
+                                                    is ResizeResult.Success -> {
+                                                        scope.launch {
+                                                            val (msg, pubUri, outSize) = withContext(Dispatchers.IO) {
+                                                                val displayName = result.outputFile.name
+                                                            val publicUri = PublicMovieExporter.publish(context, result.outputFile, displayName)
+                                                                val size = result.outputFile.length()
+                                                                val thumbDir = ensureThumbDir(context.filesDir)
+                                                                val thumbnailFile = File(thumbDir, "thumb_$id.jpg")
+                                                                if (extractVideoThumbnail(result.outputFile, thumbnailFile)) {
+                                                                    VideoHistoryStore.add(
+                                                                        context,
+                                                                        VideoHistoryEntry(
+                                                                            id = id,
+                                                                            createdAt = System.currentTimeMillis(),
+                                                                            outputFilePath = result.outputFile.absolutePath,
+                                                                            thumbnailPath = thumbnailFile.absolutePath,
+                                                                            sourceUri = uri.toString(),
+                                                                            aspectRatioName = AspectRatioOption.ORIGINAL.name,
+                                                                            resolutionName = ResolutionOption.ORIGINAL.name,
+                                                                            rotationName = RotationOption.NONE.name,
+                                                                            muteAudio = false,
+                                                                            trimStartMs = startMs,
+                                                                            trimEndMs = endMs,
+                                                                            publicUri = publicUri?.toString(),
+                                                                            kind = "COMPRESS"
+                                                                        )
+                                                                    )
+                                                                }
+                                                                val savedPercent = if (originalClipSizeBytes > 0) {
+                                                                ((1.0 - size.toDouble() / originalClipSizeBytes.toDouble()) * 100.0).coerceIn(0.0, 99.0).roundToInt()
+                                                                } else 0
+                                                                val doneMessage = if (publicUri != null) {
+                                                                "Selesai. Tersimpan di Galeri > Movies > VideoResizer. Ukuran turun $savedPercent% (${formatFileSize(size)})."
+                                                                } else {
+                                                                "Selesai (${formatFileSize(size)}, turun $savedPercent%), tapi gagal disalin ke galeri publik. Tetap tersedia lewat tombol Share di bawah."
+                                                                }
+                                                                Triple(doneMessage, publicUri, size)
+                                                            }
+                                                            resultFile = result.outputFile
+                                                            resultSizeBytes = outSize
+                                                            galleryUri = pubUri
+                                                            message = msg
+                                                        }
+                                                    }
+                                                    is ResizeResult.Failure -> {
+                                                        message = "Gagal mengompres video. (Detail teknis: ${result.message})"
+                                                    }
+                                                }
+                                            }
+                                        )
+                                },
+                                enabled = clipDurationMs > 0,
+                                modifier = Modifier.fillMaxWidth().height(52.dp)
+                            ) {
+                                Text("Kompres Video")
+                            }
+                        }
+                }
+            }
+        },
         containerColor = Color.Transparent
     ) { padding ->
         Column(
@@ -6980,8 +7120,8 @@ private fun CompressorScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(compressorScrollState)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (selectedUri == null || durationMs <= 0) {
                 VideoPickerCard(
@@ -7003,7 +7143,7 @@ private fun CompressorScreen(
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Tingkat kompresi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    SectionRule("TINGKAT KOMPRESI")
                     DepthChipFlow(spacing = 10.dp) {
                         CompressionLevel.ENTRIES.forEach { opt ->
                             DepthChip(
@@ -7044,132 +7184,6 @@ private fun CompressorScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
-                    }
-                }
-
-                if (isProcessing) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DepthProgressBar(
-                            progress = { progress / 100f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        // Batch 132: pola sama dgn dok Resizer (teks berbobot 1, label tombol tak membungkus).
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Mengompres… $progress%",
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 2,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedButton(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                cancelCompress()
-                            }) { Text("Batalkan", maxLines = 1, softWrap = false) }
-                        }
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            val uri = selectedUri ?: return@Button
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            isProcessing = true
-                            progress = 0
-                            message = null
-                            resultFile = null
-                            galleryUri = null
-                            val id = UUID.randomUUID().toString()
-                            val outFile = File(context.cacheDir, "compressed_$id.mp4")
-                            val request = CompressRequest(
-                                sourceUri = uri,
-                                outputFile = outFile,
-                                sourceWidth = sourceWidth,
-                                sourceHeight = sourceHeight,
-                                sourceDurationMs = durationMs,
-                                sourceFileSizeBytes = sourceSizeBytes,
-                                sourceFps = sourceFps,
-                                sourceHasAudio = sourceHasAudio,
-                                sourceAudioBitrateBps = sourceAudioBitrateBps,
-                                trimStartMs = startMs,
-                                trimEndMs = endMs,
-                                level = level
-                            )
-                            // BUG FIX (Batch 31): jalankan lewat foreground
-                            // service yang sama dengan ResizerScreen/BatchScreen
-                            // agar proses kompres video besar tidak dibunuh OS
-                            // saat app di-background, dan progresnya terlihat
-                            // di notifikasi — screen ini sebelumnya tidak
-                            // memakainya sama sekali.
-                            ExportForegroundService.start(context)
-                            activeTransformer = VideoResizer(context).compress(
-                                request,
-                                onProgress = { p ->
-                                    progress = p
-                                    ExportForegroundService.updateProgress(context, p)
-                                },
-                                onDone = { result ->
-                                    isProcessing = false
-                                    activeTransformer = null
-                                    ExportForegroundService.stop(context)
-                                    when (result) {
-                                            is ResizeResult.Success -> {
-                                                scope.launch {
-                                                    val (msg, pubUri, outSize) = withContext(Dispatchers.IO) {
-                                                        val displayName = result.outputFile.name
-                                                        val publicUri = PublicMovieExporter.publish(context, result.outputFile, displayName)
-                                                        val size = result.outputFile.length()
-                                                        val thumbDir = ensureThumbDir(context.filesDir)
-                                                        val thumbnailFile = File(thumbDir, "thumb_$id.jpg")
-                                                        if (extractVideoThumbnail(result.outputFile, thumbnailFile)) {
-                                                            VideoHistoryStore.add(
-                                                                context,
-                                                                VideoHistoryEntry(
-                                                                    id = id,
-                                                                    createdAt = System.currentTimeMillis(),
-                                                                    outputFilePath = result.outputFile.absolutePath,
-                                                                    thumbnailPath = thumbnailFile.absolutePath,
-                                                                    sourceUri = uri.toString(),
-                                                                    aspectRatioName = AspectRatioOption.ORIGINAL.name,
-                                                                    resolutionName = ResolutionOption.ORIGINAL.name,
-                                                                    rotationName = RotationOption.NONE.name,
-                                                                    muteAudio = false,
-                                                                    trimStartMs = startMs,
-                                                                    trimEndMs = endMs,
-                                                                    publicUri = publicUri?.toString(),
-                                                                    kind = "COMPRESS"
-                                                                )
-                                                            )
-                                                        }
-                                                        val savedPercent = if (originalClipSizeBytes > 0) {
-                                                            ((1.0 - size.toDouble() / originalClipSizeBytes.toDouble()) * 100.0).coerceIn(0.0, 99.0).roundToInt()
-                                                        } else 0
-                                                        val doneMessage = if (publicUri != null) {
-                                                            "Selesai. Tersimpan di Galeri > Movies > VideoResizer. Ukuran turun $savedPercent% (${formatFileSize(size)})."
-                                                        } else {
-                                                            "Selesai (${formatFileSize(size)}, turun $savedPercent%), tapi gagal disalin ke galeri publik. Tetap tersedia lewat tombol Share di bawah."
-                                                        }
-                                                        Triple(doneMessage, publicUri, size)
-                                                    }
-                                                    resultFile = result.outputFile
-                                                    resultSizeBytes = outSize
-                                                    galleryUri = pubUri
-                                                    message = msg
-                                                }
-                                            }
-                                            is ResizeResult.Failure -> {
-                                                message = "Gagal mengompres video. (Detail teknis: ${result.message})"
-                                            }
-                                        }
-                                    }
-                                )
-                        },
-                        enabled = clipDurationMs > 0,
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
-                    ) {
-                        Text("Kompres Video")
                     }
                 }
 

@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 val Typography = Typography(
@@ -16,20 +17,20 @@ val Typography = Typography(
 )
 
 /**
- * Midnight Neon's type scale: wider letter-spacing and heavier weight on
- * titles for a "display panel" feel, plus `FontFamily.Monospace` (a
- * built-in generic family — no font files to bundle, so this can't
- * introduce a missing-resource build failure) on labels, where a
- * technical/readout feel actually fits the numbers and short tags being
- * shown (percentages, kbps, resolutions).
+ * Synthwave Noir: judul sans geometris berjarak lebar (+0,14em), data/kontrol `Monospace`. Keluarga generik bawaan (tanpa berkas
+ * font Inter/JetBrains Mono). Ukuran `headline*`/`titleSmall` WAJIB eksplisit (tanpa `fontSize` jatuh ke 14sp).
  */
-val NeonTypography = Typography(
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 0.5.sp),
-    titleMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 0.4.sp),
+val SynthwaveTypography = Typography(
+    headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = 0.14.em),
+    headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = 0.14.em),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = 0.14.em),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = 0.14.em),
+    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 0.14.em),
     bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp),
     bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp),
     labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
 )
 
 /**
@@ -88,7 +89,7 @@ val CosmicTypography = Typography(
  * Midnight Blue Glass's type scale: tighter (slightly negative) letter
  * spacing and bolder titles for the dense, tracked-in look of iOS system
  * type, using the platform's default sans family (no bundled font files,
- * same zero-new-asset guarantee as Neon/Paper above).
+ * same zero-new-asset guarantee as Paper above).
  */
 val GlassTypography = Typography(
     titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = (-0.3).sp),

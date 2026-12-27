@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 141**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 142**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 141]
+## [RESUME POINT — Batch 142]
+FEAT tema Synthwave Noir (ganti Midnight Neon) -> SELESAI di ZIP v142, NOT VERIFIED (tanpa kompilasi Compose) -> NEXT: push; cek laporan + tampilan tema di HP. GOTCHA: enum/kunci simpan tetap `MIDNIGHT_NEON`; `primary` = orkid `#C84B91` (terbaca sebagai teks), blok aksen = `SynthwaveAccent` lewat `accentGradient()`; sudut 2dp = `DepthSpec.hard` + `themedShape()` (klip baru wajib memakainya). Inter/JetBrains Mono tidak dibundel; judul tidak dipaksa huruf kapital.
+
+## Sebelumnya (Batch 141)
 BUG pratinjau tema berdesakan (screenshot user) + SpotBugs run #80 (6) -> SELESAI di ZIP v141, NOT VERIFIED -> NEXT: push; cek laporan + tampilan panel di HP. GOTCHA: pratinjau diskala lewat `LocalDensity` (kanvas 360x420 dp); jangan pakai ukuran kecil langsung.
 
 ## Sebelumnya (Batch 140)
@@ -30,7 +33,7 @@ Permintaan user (2 Des 2026, setelah v133; berkas `logcat_20261202_082623_*.txt`
 - **SDK:** minSdk 31 (Batch 80), targetSdk 34, compileSdk 35 (Batch 104; `android.suppressUnsupportedCompileSdk=35` karena AGP 8.4.0 teruji sampai 34). JVM target 11, CI JDK 17.
 - **Toolchain/dependensi (dari `app/build.gradle.kts`):** AGP 8.4.0, Kotlin 1.9.24 (compiler ext 1.5.14), Gradle 8.7 (tanpa `gradlew`/wrapper jar; CI memasang via `setup-gradle`), Compose BOM 2025.06.01 (keluarga 1.8.x), lifecycle-runtime-ktx 2.8.2 + lifecycle-runtime-compose 2.8.7 (Batch 112, `LocalLifecycleOwner`), Media3 1.4.1, OkHttp 4.12.0 + Okio 3.6.0 (HANYA `AppUpdater.download()`), Shizuku api/provider 13.1.5, detekt 1.23.8, tes: JUnit 4.13.2 + ArchUnit 1.4.2. `isMinifyEnabled = false`.
 - **Layar (`Screen`):** HOME, MAIN (Resizer), STUDIO (Riwayat), BATCH, GIF, COMPRESSOR, LOGCAT. Beranda: hero "Resize / Edit Video" + grid 1 baris (Kompres Video, Riwayat) + baris lipat "permata tersembunyi" (Video ke GIF, Ekspor Batch, Logcat Aplikasi); top bar Beranda memuat Update + Tema.
-- **Tema:** `ThemePreference` = SYSTEM + 8 gaya (`AppThemeStyle`: LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE, MIDNIGHT_FOREST). Default `MIDNIGHT_BLUE_GLASS`; pilihan disimpan di SharedPreferences `video_resizer_prefs` kunci `theme_preference`.
+- **Tema:** `ThemePreference` = SYSTEM + 8 gaya (`AppThemeStyle`: LIGHT, DARK, MIDNIGHT_NEON [tampil "Synthwave Noir"], WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE, MIDNIGHT_FOREST). Default `MIDNIGHT_BLUE_GLASS`; pilihan disimpan di SharedPreferences `video_resizer_prefs` kunci `theme_preference`.
 - **Tes:** 72 tes JVM murni (7 `CrashLoggerTest` + 6 `SocialPresetTest` + 26 `VideoResizerKalkulasiTest` + 17 `GifEncoderTest` + 15 `VideoFrameDecoderTest` + 1 `ArchitectureTest`; tes TIDAK boleh memakai `javax.imageio`/`java.awt` (tak ada di classpath tes Android, run #54); ArchUnit aktif hanya dgn env `VIDSIZE_ARCH_REPORT=1`, 14 aturan sejak Batch 115 (13 pada run #53, 0 pelanggaran); jalur `MediaCodec` tak terjangkau tes JVM).
 - **Log perangkat:** `Documents/VideoResizer/logs/` via MediaStore: `crash_*`/`error_*` (retensi 50 per awalan), `jank_*` (metrik frame mentah), `Vidsize_logcat_*` (paket tab Logcat Aplikasi sejak Batch 134, tiap baris logcat diawali `[Vidsize] `; berkas lama `logcat_*` tanpa penanda tetap dikenali; riwayat dipangkas ke 30 terbaru). Cek di sana lebih dulu sebelum meminta Logcat/ADB.
 

@@ -72,19 +72,25 @@ private val LightColors = lightColorScheme(
     error = LightError
 ).withContainers(0xFFD9DEE8, 0xFFE0E4EB, 0xFFE6EAF1, 0xFFEBEEF4, 0xFFF0F3F8)
 
-private val NeonColors = darkColorScheme(
-    primary = NeonPrimary,
-    onPrimary = Color(0xFF00121A),
-    secondary = NeonSecondary,
-    background = NeonBackground,
-    onBackground = NeonOnBackground,
-    surface = NeonSurface,
-    onSurface = NeonOnSurface,
-    surfaceVariant = NeonSurfaceVariant,
-    onSurfaceVariant = NeonOnSurfaceMuted,
-    outline = NeonOutline,
-    error = NeonError
-).withContainers(0xFF111829, 0xFF17213B, 0xFF1A2542, 0xFF1F2B4B, 0xFF25325A)
+// Synthwave Noir. primaryContainer = blok aksen, secondaryContainer = plum pekat; wadah Material opak, makin "tinggi" makin terang.
+private val SynthwaveColors = darkColorScheme(
+    primary = SynthwaveAccentHi,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = SynthwaveAccent,
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = SynthwaveAccent,
+    onSecondary = SynthwaveTextMain,
+    secondaryContainer = SynthwaveAccentLo,
+    onSecondaryContainer = SynthwaveTextMain,
+    background = SynthwaveCanvas,
+    onBackground = SynthwaveTextMain,
+    surface = SynthwaveElevated,
+    onSurface = SynthwaveTextMain,
+    surfaceVariant = SynthwaveRecessed,
+    onSurfaceVariant = SynthwaveTextMuted,
+    outline = SynthwaveRimLight,
+    error = SynthwaveError
+).withContainers(0xFF08090E, 0xFF131622, 0xFF181C2A, 0xFF1C2131, 0xFF222839)
 
 private val PaperColors = lightColorScheme(
     primary = PaperPrimary,
@@ -150,9 +156,6 @@ private val BurgundyShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp)
 )
 
-// Sharper, tighter corners than Material3's default (4/8/12/16/28dp) — part
-// of what makes Midnight Neon read as a genuinely different theme rather
-// than a recolor: every card/button/chip in the app is a bit more angular.
 // Batch 98: Cosmic Orange. Palet gelap (ungu antariksa + oranye surya); wadah Material opak, makin ke "tinggi" makin terang.
 // primaryContainer = oranye terbakar (teks amber di atasnya), secondaryContainer = ungu nebula.
 private val CosmicColors = darkColorScheme(
@@ -214,16 +217,17 @@ private val ForestShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp)
 )
 
-private val NeonShapes = Shapes(
+// Synthwave Noir: sudut tajam berbevel tipis 2dp di semua kontainer & kontrol.
+private val SynthwaveShapes = Shapes(
     extraSmall = RoundedCornerShape(2.dp),
-    small = RoundedCornerShape(4.dp),
-    medium = RoundedCornerShape(6.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(16.dp)
+    small = RoundedCornerShape(2.dp),
+    medium = RoundedCornerShape(2.dp),
+    large = RoundedCornerShape(2.dp),
+    extraLarge = RoundedCornerShape(2.dp)
 )
 
 // Softer, rounder corners than Material3's default — the other half of
-// Midnight Neon's approach applied in the opposite direction: every
+// the app's sharp themes, in the opposite direction: every
 // card/button/chip in the app reads a bit more organic/pillowy.
 private val PaperShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -248,7 +252,8 @@ private val GlassShapes = Shapes(
  * The eight selectable visual identities (BURGUNDY_OLD_MONEY added in Batch 94, COSMIC_ORANGE in Batch 98, MIDNIGHT_FOREST in Batch 132). LIGHT/DARK are the original
  * Material-default-shaped themes (SYSTEM resolves to one of these two
  * before reaching this function — see MainActivity's theme picker).
- * MIDNIGHT_NEON, WARM_PAPER, and MIDNIGHT_BLUE_GLASS are full alternate
+ * MIDNIGHT_NEON (tampil sebagai "Synthwave Noir"; nama enum dipertahankan supaya pilihan tersimpan tetap terbaca),
+ * WARM_PAPER, and MIDNIGHT_BLUE_GLASS are full alternate
  * identities: different color language AND different shape language AND
  * (for titles) different type style, not just a palette swap over the same
  * component shapes. MIDNIGHT_BLUE_GLASS is the app's default look.
@@ -290,7 +295,7 @@ fun VideoResizerTheme(
         }
         style == AppThemeStyle.DARK -> DarkColors
         style == AppThemeStyle.LIGHT -> LightColors
-        style == AppThemeStyle.MIDNIGHT_NEON -> NeonColors
+        style == AppThemeStyle.MIDNIGHT_NEON -> SynthwaveColors
         style == AppThemeStyle.WARM_PAPER -> PaperColors
         style == AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassColors
         style == AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyColors
@@ -299,7 +304,7 @@ fun VideoResizerTheme(
         else -> DarkColors
     }
     val shapes = when (style) {
-        AppThemeStyle.MIDNIGHT_NEON -> NeonShapes
+        AppThemeStyle.MIDNIGHT_NEON -> SynthwaveShapes
         AppThemeStyle.WARM_PAPER -> PaperShapes
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassShapes
         AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyShapes
@@ -308,7 +313,7 @@ fun VideoResizerTheme(
         else -> Shapes() // Material3 defaults for LIGHT/DARK — unchanged from before this feature.
     }
     val typography = when (style) {
-        AppThemeStyle.MIDNIGHT_NEON -> NeonTypography
+        AppThemeStyle.MIDNIGHT_NEON -> SynthwaveTypography
         AppThemeStyle.WARM_PAPER -> PaperTypography
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassTypography
         AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyTypography

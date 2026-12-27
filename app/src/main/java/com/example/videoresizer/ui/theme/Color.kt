@@ -31,20 +31,23 @@ val LightOnSurfaceMuted = Color(0xFF525A6B)
 val LightError = Color(0xFFBA1A1A)
 val LightOutline = Color(0xFFC3CAD8)
 
-// "Midnight Neon" — a genuinely distinct dark theme, not a recolor of the
-// default: cooler near-black background, electric cyan/magenta accents
-// instead of purple/teal, paired in Theme.kt with sharper corner shapes
-// and a monospace label typeface for a "display panel" character.
-val NeonBackground = Color(0xFF16203A)
-val NeonSurface = Color(0xFF1A2542)
-val NeonSurfaceVariant = Color(0xFF131B31)
-val NeonOnBackground = Color(0xFFE4FBFF)
-val NeonOnSurface = Color(0xFFE4FBFF)
-val NeonOnSurfaceMuted = Color(0xFF8FB5C5)
-val NeonPrimary = Color(0xFF00E5FF)
-val NeonSecondary = Color(0xFFFF2E92)
-val NeonError = Color(0xFFFF4569)
-val NeonOutline = Color(0xFF2A3A5C)
+// "Synthwave Noir" (menggantikan Midnight Neon): neon malam yang diredam. Aspal tengah malam, permukaan indigo, lekuk abyssal,
+// aksen magenta-violet. `SynthwaveAccent` = BLOK warna (hero/CTA/isi progres, konten putih di atasnya ~7:1);
+// `SynthwaveAccentHi` = `primary` Material karena dipakai sebagai teks/ikon (aksen dasar hanya ~2,4:1 di permukaan -> "nyaru").
+val SynthwaveCanvas = Color(0xFF0F1119)
+val SynthwaveElevated = Color(0xFF181C2A)
+val SynthwaveRecessed = Color(0xFF08090E)
+val SynthwaveRimLight = Color(0xFF353D59)
+val SynthwaveRimDark = Color(0xFF05060A)
+val SynthwaveExtrude1 = Color(0xFF131622)
+val SynthwaveExtrude2 = Color(0xFF0C0E16)
+val SynthwaveExtrude3 = Color(0xFF06070B)
+val SynthwaveAccent = Color(0xFF9E2A6B)
+val SynthwaveAccentHi = Color(0xFFC84B91)
+val SynthwaveAccentLo = Color(0xFF5C143D)
+val SynthwaveTextMain = Color(0xFFD5D9E8)
+val SynthwaveTextMuted = Color(0xFF7E87A6)
+val SynthwaveError = Color(0xFFFF6B7A)
 
 // "Warm Paper" — a genuinely distinct light theme: warm cream instead of
 // stark white, terracotta/olive accents instead of purple/teal, paired in

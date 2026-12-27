@@ -139,6 +139,7 @@ import com.example.videoresizer.ui.theme.LocalThemeStyle
 import com.example.videoresizer.ui.theme.VideoResizerTheme
 import com.example.videoresizer.ui.theme.accentContent
 import com.example.videoresizer.ui.theme.accentGradient
+import com.example.videoresizer.ui.theme.themedShape
 import com.example.videoresizer.ui.theme.depthInset
 import com.example.videoresizer.ui.theme.depthPressInput
 import com.example.videoresizer.ui.theme.depthPressOverlay
@@ -267,7 +268,7 @@ private fun themeLabel(pref: ThemePreference): String = when (pref) {
     ThemePreference.SYSTEM -> "Ikuti sistem"
     ThemePreference.LIGHT -> "Terang"
     ThemePreference.DARK -> "Gelap"
-    ThemePreference.MIDNIGHT_NEON -> "Midnight Neon"
+    ThemePreference.MIDNIGHT_NEON -> "Synthwave Noir"
     ThemePreference.WARM_PAPER -> "Warm Paper"
     ThemePreference.MIDNIGHT_BLUE_GLASS -> "Midnight Blue Glass"
     ThemePreference.BURGUNDY_OLD_MONEY -> "Burgundy Old Money"
@@ -1274,7 +1275,7 @@ private fun HomeGemRow(
     // Batch 132: Midnight Forest juga seragam (biru es tema; Batch 133 dari zamrud) supaya palet hutan tetap padu.
     val tint = when {
         LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||
-            LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST ->
+            LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST || LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_NEON ->
             MaterialTheme.colorScheme.primary
         MaterialTheme.colorScheme.background.luminance() > 0.5f -> lerp(accent, Color.Black, 0.30f)
         else -> accent
@@ -1539,7 +1540,7 @@ private fun HomeToolCard(
     // Batch 94: tema Burgundy Old Money = ikon alat seragam emas tema (aksen pink/teal/ungu per-alat merusak kesan klasik).
     val tint = when {
         LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||
-            LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST ->
+            LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST || LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_NEON ->
             MaterialTheme.colorScheme.primary
         MaterialTheme.colorScheme.background.luminance() > 0.5f -> lerp(accent, Color.Black, 0.30f)
         else -> accent
@@ -2152,7 +2153,7 @@ private fun ResizerScreen(
                         } else {
                             val canResize = endMs > startMs
                             val ctaSpec = LocalDepthSpec.current
-                            val ctaShape = RoundedCornerShape(14.dp)
+                            val ctaShape = themedShape(RoundedCornerShape(14.dp))
                             // Batch 83: aktif = tombol TIMBUL bergradien aksen; nonaktif = LEKUK cekung (tak bisa ditekan).
                             val ctaBrush = if (canResize) accentGradient() else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                             val ctaContentColor = if (canResize) accentContent() else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2182,7 +2183,7 @@ private fun ResizerScreen(
                                         if (canResize) Modifier.depthPressOverlay(ctaSpec, ctaShape, DepthSize.SMALL) { ctaPress.value }
                                         else Modifier
                                     ),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = ctaShape,
                                 enabled = canResize,
                                 onClick = {
                                     val uri = selectedUri ?: return@Button
@@ -4313,7 +4314,7 @@ private fun VideoPickerCard(onPickClick: () -> Unit) {
                 modifier = Modifier
                     .size(72.dp)
                     .depthRaised(spec, CircleShape, DepthSize.SMALL)
-                    .clip(CircleShape)
+                    .clip(themedShape(CircleShape))
                     .background(accentGradient()),
                 contentAlignment = Alignment.Center
             ) {
@@ -4684,8 +4685,8 @@ private fun SettingsTabBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val spec = LocalDepthSpec.current
-    val trackShape = RoundedCornerShape(16.dp)
-    val tabShape = RoundedCornerShape(12.dp)
+    val trackShape = themedShape(RoundedCornerShape(16.dp))
+    val tabShape = themedShape(RoundedCornerShape(12.dp))
     // Batch 83: jalur tab = LEKUK cekung; tab aktif = tombol TIMBUL di dalam lekuk (teks aksen).
     Row(
         modifier = Modifier

@@ -34,7 +34,7 @@ import kotlin.random.Random
 /*
  * Batch 83: ornamen khas tiap tema. Semua digambar dengan Canvas (tanpa aset/PNG), deterministik (Random berbenih tetap,
  * jadi posisi tak "berkedip" saat rekomposisi) dan statis (tanpa animasi -> tanpa biaya baterai).
- *  - Latar layar penuh   : [themeBackdrop]   (aurora kaca / grid synthwave / kertas bergaris / rasi bintang / blob pastel /
+ *  - Latar layar penuh   : [themeBackdrop]   (aurora kaca / horizon grid Synthwave Noir / kertas bergaris / rasi bintang / blob pastel /
  *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / peta bintang astrolab + nebula + gerhana [Batch 98] /
  *                          hutan pinus malam: bulan, berkas sinar, kabut, tiga lapis pinus, kunang-kunang [Batch 132])
  *  - Motif di tiap kartu : [drawCardOrnament] (dipanggil otomatis oleh DepthCard & permukaan timbul bergaya)
@@ -135,7 +135,7 @@ private fun DrawScope.drawThemeBackdrop(b: ThemeBackdrop) {
     if (b.style == AppThemeStyle.MIDNIGHT_BLUE_GLASS) drawRect(MidnightBlueGlassGradient) else drawRect(b.bg)
     when (b.style) {
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> glassBackdrop()
-        AppThemeStyle.MIDNIGHT_NEON -> neonBackdrop(b.bg, b.accent, b.accent2)
+        AppThemeStyle.MIDNIGHT_NEON -> synthwaveBackdrop()
         AppThemeStyle.WARM_PAPER -> paperBackdrop(b.accent, b.accent2)
         AppThemeStyle.DARK -> darkBackdrop(b.accent, b.accent2)
         AppThemeStyle.LIGHT -> lightBackdrop(b.accent)
@@ -163,11 +163,6 @@ private fun DrawScope.sparkle(center: Offset, r: Float, color: Color) {
         close()
     }
     drawPath(p, color, style = Fill)
-}
-
-private fun DrawScope.bracket(origin: Offset, sx: Float, sy: Float, len: Float, color: Color, strokeWidth: Float) {
-    drawLine(color, origin, Offset(origin.x + sx * len, origin.y), strokeWidth)
-    drawLine(color, origin, Offset(origin.x, origin.y + sy * len), strokeWidth)
 }
 
 private fun DrawScope.roundDots(points: List<Offset>, color: Color, width: Float) =
@@ -203,60 +198,60 @@ private fun DrawScope.glassBackdrop() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Midnight Neon: matahari synthwave, grid perspektif, garis pindai, braket sudut, bintang.
-private fun DrawScope.neonBackdrop(bg: Color, cyan: Color, magenta: Color) {
+// Synthwave Noir: kisi horizon terukir (garis gelap + bibir rim) dan cakram surya terbelah. Statis, ikut di-bake.
+private fun DrawScope.synthwaveBackdrop() {
     val w = size.width
     val h = size.height
     val u = 1.dp.toPx()
     val horizon = h * 0.68f
-    val sunRadius = w * 0.22f
-    clipRect(0f, 0f, w, horizon) {
-        drawCircle(
-            brush = Brush.verticalGradient(
-                listOf(magenta.copy(alpha = 0.34f), Color(0xFFFFB347).copy(alpha = 0.18f)),
-                startY = horizon - sunRadius * 2f,
-                endY = horizon
-            ),
-            radius = sunRadius,
-            center = Offset(w * 0.70f, horizon)
-        )
-        for (i in 1..5) {
-            drawRect(bg, topLeft = Offset(w * 0.70f - sunRadius, horizon - i * 7f * u), size = Size(sunRadius * 2f, i * 0.9f * u))
-        }
+    // Kisi kanvas di atas horizon: sangat samar supaya teks tetap dominan.
+    var gy = horizon - 40f * u
+    while (gy > 0f) {
+        engravedLine(Offset(0f, gy), Offset(w, gy), 0.22f)
+        gy -= 40f * u
     }
-    val gridColor = cyan.copy(alpha = 0.16f)
+    var gx = 20f * u
+    while (gx < w) {
+        engravedLine(Offset(gx, 0f), Offset(gx, horizon), 0.22f)
+        gx += 40f * u
+    }
+    val radius = w * 0.22f
+    slicedDisc(Offset(w * 0.70f, horizon - radius * 0.95f), radius, SynthwaveAccent.copy(alpha = 0.42f))
+    drawRect(SynthwaveRecessed.copy(alpha = 0.70f), Offset(0f, horizon), Size(w, h - horizon))
     for (i in 1..9) {
         val t = i / 9f
         val y = horizon + (h - horizon) * t * t
-        drawLine(gridColor, Offset(0f, y), Offset(w, y), u)
+        engravedLine(Offset(0f, y), Offset(w, y), 0.60f)
     }
     for (j in -12..12) {
-        drawLine(gridColor, Offset(w / 2f + j * w * 0.035f, horizon), Offset(w / 2f + j * w * 0.22f, h), u)
+        engravedLine(Offset(w / 2f + j * w * 0.035f, horizon), Offset(w / 2f + j * w * 0.22f, h), 0.60f)
     }
-    drawRect(
-        brush = Brush.verticalGradient(listOf(magenta.copy(alpha = 0.16f), Color.Transparent), startY = horizon, endY = horizon + h * 0.08f),
-        topLeft = Offset(0f, horizon),
-        size = Size(w, h * 0.08f)
-    )
-    drawLine(magenta.copy(alpha = 0.55f), Offset(0f, horizon), Offset(w, horizon), 1.5f * u)
-    val scan = Path()
-    var y = 0f
-    while (y < h) {
-        scan.moveTo(0f, y)
-        scan.lineTo(w, y)
-        y += 5f * u
+    drawLine(SynthwaveAccentHi.copy(alpha = 0.45f), Offset(0f, horizon), Offset(w, horizon), 1.5f * u)
+}
+
+/** Garis pahat: alur gelap 1dp diikuti bibir rim 1dp di kanan-bawahnya. */
+private fun DrawScope.engravedLine(from: Offset, to: Offset, rimAlpha: Float) {
+    val u = 1.dp.toPx()
+    drawLine(SynthwaveRimDark, from, to, u)
+    drawLine(SynthwaveRimLight.copy(alpha = rimAlpha), Offset(from.x + u, from.y + u), Offset(to.x + u, to.y + u), u)
+}
+
+/** Cakram surya: paruh atas utuh, paruh bawah terbelah celah horizontal yang makin lebar. */
+private fun DrawScope.slicedDisc(center: Offset, radius: Float, color: Color) {
+    val left = center.x - radius
+    val right = center.x + radius
+    val bottom = center.y + radius
+    clipRect(left, center.y - radius, right, center.y) { drawCircle(color, radius, center) }
+    var y = center.y
+    var gap = radius * 0.04f
+    var band = radius * 0.17f
+    while (y + gap < bottom) {
+        y += gap
+        clipRect(left, y, right, minOf(y + band, bottom)) { drawCircle(color, radius, center) }
+        y += band
+        gap += radius * 0.022f
+        band = (band - radius * 0.022f).coerceAtLeast(radius * 0.05f)
     }
-    drawPath(scan, cyan.copy(alpha = 0.035f), style = Stroke(width = u))
-    val rnd = Random(11)
-    repeat(26) {
-        val c = if (it % 3 == 0) magenta else cyan
-        drawCircle(c.copy(alpha = 0.55f), (0.6f + rnd.nextFloat() * 1.2f) * u, Offset(rnd.nextFloat() * w, rnd.nextFloat() * horizon * 0.9f))
-    }
-    val bracketColor = cyan.copy(alpha = 0.60f)
-    bracket(Offset(16f * u, 16f * u), 1f, 1f, 26f * u, bracketColor, 1.5f * u)
-    bracket(Offset(w - 16f * u, 16f * u), -1f, 1f, 26f * u, bracketColor, 1.5f * u)
-    bracket(Offset(16f * u, h - 16f * u), 1f, -1f, 26f * u, bracketColor, 1.5f * u)
-    bracket(Offset(w - 16f * u, h - 16f * u), -1f, -1f, 26f * u, bracketColor, 1.5f * u)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -808,7 +803,7 @@ private fun DrawScope.forestBackdrop() {
 }
 
 /**
- * Motif kecil di permukaan kartu timbul (dipotong ke bentuk kartu): kilau kaca / braket neon / jahitan kertas /
+ * Motif kecil di permukaan kartu timbul (dipotong ke bentuk kartu): kilau kaca / cakram terbelah / jahitan kertas /
  * titik bintang / cincin pastel.
  */
 internal fun DrawScope.drawCardOrnament(style: AppThemeStyle, accent: Color, r: Float, clip: Path) {
@@ -827,21 +822,8 @@ internal fun DrawScope.drawCardOrnament(style: AppThemeStyle, accent: Color, r: 
                 drawCircle(Color.White.copy(alpha = 0.20f), 3.5f * u, Offset(w - 40f * u, 12f * u))
             }
             AppThemeStyle.MIDNIGHT_NEON -> {
-                val c = accent.copy(alpha = 0.70f)
-                val inset = 8f * u
-                bracket(Offset(inset, inset), 1f, 1f, 10f * u, c, 1.5f * u)
-                bracket(Offset(w - inset, inset), -1f, 1f, 10f * u, c, 1.5f * u)
-                bracket(Offset(inset, h - inset), 1f, -1f, 10f * u, c, 1.5f * u)
-                bracket(Offset(w - inset, h - inset), -1f, -1f, 10f * u, c, 1.5f * u)
-                drawLine(accent.copy(alpha = 0.55f), Offset(w * 0.12f, h - 1.5f * u), Offset(w * 0.88f, h - 1.5f * u), 1.5f * u)
-                val scan = Path()
-                var y = 0f
-                while (y < h) {
-                    scan.moveTo(0f, y)
-                    scan.lineTo(w, y)
-                    y += 6f * u
-                }
-                drawPath(scan, accent.copy(alpha = 0.035f), style = Stroke(width = u))
+                slicedDisc(Offset(w - 24f * u, 22f * u), 11f * u, SynthwaveAccent.copy(alpha = 0.70f))
+                drawLine(SynthwaveAccent, Offset(8f * u, h - 1.5f * u), Offset(minOf(w * 0.30f, 72f * u), h - 1.5f * u), 2f * u)
             }
             AppThemeStyle.WARM_PAPER -> {
                 drawRoundRect(
@@ -934,9 +916,21 @@ fun DrawScope.drawHeroArt(style: AppThemeStyle) {
             sparkle(Offset(w * 0.92f, h * 0.60f), 6f * u, c.copy(alpha = 0.45f))
         }
         AppThemeStyle.MIDNIGHT_NEON -> {
-            for (k in 1..4) drawCircle(c.copy(alpha = 0.20f), (30f + k * 22f) * u, Offset(w * 0.90f, h * 0.45f), style = Stroke(width = u))
-            for (k in 0..2) drawLine(c.copy(alpha = 0.16f), Offset(w * 0.55f + k * 22f * u, h), Offset(w * 0.75f + k * 22f * u, 0f), 2f * u)
-            bracket(Offset(w - 14f * u, 14f * u), -1f, 1f, 18f * u, c.copy(alpha = 0.6f), 1.5f * u)
+            // Hero = blok aksen: cakram terbelah + kisi horizon plum, garis kunci orkid di tepi.
+            slicedDisc(Offset(w - 62f * u, 62f * u), 42f * u, SynthwaveAccentLo)
+            val horizon = h * 0.72f
+            for (i in 1..4) {
+                val t = i / 4f
+                val y = horizon + (h - horizon) * t * t
+                drawLine(SynthwaveAccentLo, Offset(w * 0.55f, y), Offset(w, y), u)
+            }
+            for (j in -3..3) {
+                drawLine(SynthwaveAccentLo, Offset(w * 0.78f + j * 14f * u, horizon), Offset(w * 0.78f + j * 34f * u, h), u)
+            }
+            drawRoundRect(
+                SynthwaveAccentHi, Offset(u, u), Size(w - 2f * u, h - 2f * u),
+                CornerRadius(2f * u), style = Stroke(width = u)
+            )
         }
         AppThemeStyle.WARM_PAPER -> {
             drawCircle(c.copy(alpha = 0.34f), 46f * u, Offset(w * 0.86f, h * 0.42f), style = Stroke(width = 2f * u))

@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 142: tema Midnight Neon diganti Synthwave Noir
+
+- Palet aspal/indigo/magenta-violet sesuai spesifikasi tema 04; sudut 2dp; judul berjarak 0,14em, label monospace.
+- Relief keras tanpa blur (3 lapis ekstrusi, lekuk bergaris tegas); ornamen horizon grid terukir + cakram surya terbelah.
+- Enum `MIDNIGHT_NEON` dipertahankan: pilihan tema tersimpan tetap berlaku.
+- 6 berkas kode: tema tersebar di warna, bentuk, huruf, kedalaman, ornamen, label. NOT VERIFIED di CI/HP.
+
 ## Batch 141: pratinjau tema proporsional + temuan run #80
 
 - Pratinjau = miniatur Beranda berskala (teks, radius, ornamen ikut mengecil); tinggi kartu seragam; latar panel polos.
@@ -152,15 +159,3 @@ User (setelah v127): "kenapa setiap playback selalu delay sepersekian detik?!!".
 **Sisa delay (by design):** Play pertama setelah handle AKHIR dilepas, karena pratinjau diparkir di frame akhir agar titik potong terlihat dan harus loncat ke awal.
 
 **Verifikasi:** kotlinc parse 0 galat sintaks (jumlah galat tanpa-classpath sama dgn v127: 3446); detekt 0; kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, hilangnya delay di HP.
-
-## Batch 127: handle trim tidak lagi meleset + pratinjau trim diputar dari awal potongan
-
-User (2 Des 2026, Video ke GIF): "handle kegemukan jadi trim sering meleset" dan "preview video yang di trim tidak pernah benar-benar diputar dari awal bagian trim".
-
-**Akar masalah (dari kode):** (1) `TrimHandle` memakai batang 16dp berpusat di titik trim dan zona sentuh 48dp berpusat untuk kedua handle: tepi yang terlihat meleset +-8dp (~0,5 dtk pada klip 21,6 dtk), dan saat berdekatan handle yang digambar belakangan memenangkan seluruh area tumpang-tindih. (2) `seekPreview` selalu `CLOSEST_SYNC` (keyframe terdekat, bisa sebelum/sesudah awal potongan); `togglePlay` hanya mengulang bila posisi di luar rentang; setelah menggeser handle akhir pratinjau diparkir 150 ms sebelum akhir sehingga Play hanya memutar 150 ms.
-
-**Perubahan (1 berkas kode, `MainActivity.kt`; `VideoEditorPreview` + `TrimHandle`, berlaku di Resizer/GIF/Kompres):**
-- Handle: titik trim = tepi LUAR handle (sama dgn tepi bingkai aksen); batang 10dp (dari 16dp) dan mengecil bila pilihan sempit; zona sentuh 28dp ke luar + 20dp ke dalam (dibatasi setengah lebar pilihan) sehingga dua zona tak pernah tumpang-tindih; koreksi tepi `barCorrectionPx` dan param `handleWidthPx` dihapus; `TrimHandle` +`isStart`, +`selectionWidthPx`, +`onDragEnd`.
-- Pratinjau: `playFromTrimStart` (menyala saat video baru, handle digeser, putaran selesai; padam saat user memindahkan posisi di linimasa atau mulai memutar) -> Play mulai tepat di awal potongan (seek `EXACT`); handle dilepas -> seek `EXACT` ke titik trim (selama menggeser tetap `CLOSEST_SYNC`); pratinjau dengan trim tersimpan langsung ke awal potongan; polling berhenti tepat di akhir potongan (tidur <= sisa waktu, maks 100 ms). Scrub/ketuk linimasa tetap mempertahankan posisi (Batch 99).
-
-**Verifikasi:** kotlinc parse 0 galat sintaks (sisa galat = noise tanpa classpath, sama dgn sebelum perubahan); detekt 0 (`MainActivity.kt`, kontrol positif terbukti mendeteksi); kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, perilaku di HP (ketepatan handle, Play dari awal potongan, kehalusan seek `EXACT` pada video 1080p).

@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -133,8 +134,30 @@ class DepthSpec(
     val rimLightAlpha: Float,
     val rimDarkAlpha: Float,
     val lipDarkAlpha: Float,
-    val lipLightAlpha: Float
+    val lipLightAlpha: Float,
+    val hard: HardRelief? = null
 )
+
+/**
+ * Relief KERAS tanpa blur (Synthwave Noir): timbul = 3 dinding ekstrusi padat + garis rim; cekung = dasar datar + bayangan sudut
+ * tegas. [corner] membatasi radius SEMUA elemen kedalaman (gambar maupun klip, lihat [themedShape]).
+ */
+@Immutable
+class HardRelief(
+    val corner: Dp,
+    val extrude1: Color,
+    val extrude2: Color,
+    val extrude3: Color,
+    val rimLight: Color,
+    val rimDark: Color
+)
+
+/** Bentuk klip yang seirama dengan gambar kedalaman tema aktif: tema relief keras menyeragamkan sudut, tema lain apa adanya. */
+@Composable
+fun themedShape(shape: Shape): Shape {
+    val hard = LocalDepthSpec.current.hard ?: return shape
+    return remember(hard.corner) { RoundedCornerShape(hard.corner) }
+}
 
 /** Ukuran kedalaman: jarak offset + radius buram bayangan. LARGE = kartu, MEDIUM = panel kecil/dok, SMALL = tombol/chip, WELL = lekuk. */
 enum class DepthSize(val distance: Dp, val blur: Dp) {
@@ -246,13 +269,18 @@ private val LightDepth = DepthSpec(
     insetShadowAlpha = 0.80f, insetHighlightAlpha = 1.0f,
     sheenAlpha = 0.60f, rimLightAlpha = 1.0f, rimDarkAlpha = 0.36f, lipDarkAlpha = 0.44f, lipLightAlpha = 1.0f
 )
-private val NeonDepth = DepthSpec(
-    bodyHi = Color(0xFF22304F), bodyLo = Color(0xFF111932),
-    wellDark = Color(0xFF0A1022), wellLight = Color(0xFF1C2848),
-    shadow = Color(0xFF000208), shadowAlpha = 0.88f,
-    highlight = Color(0xFF8CEBFF), highlightAlpha = 0.22f,
-    insetShadowAlpha = 0.88f, insetHighlightAlpha = 0.20f,
-    sheenAlpha = 0.09f, rimLightAlpha = 0.34f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
+private val SynthwaveDepth = DepthSpec(
+    bodyHi = SynthwaveElevated, bodyLo = SynthwaveElevated,
+    wellDark = SynthwaveRecessed, wellLight = SynthwaveRecessed,
+    shadow = SynthwaveRimDark, shadowAlpha = 1f,
+    highlight = SynthwaveRimLight, highlightAlpha = 1f,
+    insetShadowAlpha = 1f, insetHighlightAlpha = 1f,
+    sheenAlpha = 0f, rimLightAlpha = 1f, rimDarkAlpha = 1f, lipDarkAlpha = 1f, lipLightAlpha = 1f,
+    hard = HardRelief(
+        corner = 2.dp,
+        extrude1 = SynthwaveExtrude1, extrude2 = SynthwaveExtrude2, extrude3 = SynthwaveExtrude3,
+        rimLight = SynthwaveRimLight, rimDark = SynthwaveRimDark
+    )
 )
 private val PaperDepth = DepthSpec(
     bodyHi = Color(0xFFF7EEDD), bodyLo = Color(0xFFDCCBAE),
@@ -308,7 +336,7 @@ private val ForestDepth = DepthSpec(
 fun depthSpecFor(style: AppThemeStyle): DepthSpec = when (style) {
     AppThemeStyle.LIGHT -> LightDepth
     AppThemeStyle.DARK -> DarkDepth
-    AppThemeStyle.MIDNIGHT_NEON -> NeonDepth
+    AppThemeStyle.MIDNIGHT_NEON -> SynthwaveDepth
     AppThemeStyle.WARM_PAPER -> PaperDepth
     AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassDepth
     AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyDepth
@@ -456,8 +484,10 @@ private fun newBlurPaint(blur: Float): android.graphics.Paint =
 
 private fun blurPaint(blur: Float): android.graphics.Paint = blurPaintCache.getOrPut(blur.coerceAtLeast(1f)) { newBlurPaint(blur) }
 
-private fun cornerRadiusPx(shape: Shape, size: Size, density: Density): Float {
-    val radius = (shape as? CornerBasedShape)?.topStart?.toPx(size, density) ?: 0f
+private fun cornerRadiusPx(spec: DepthSpec, shape: Shape, size: Size, density: Density): Float {
+    val own = (shape as? CornerBasedShape)?.topStart?.toPx(size, density) ?: 0f
+    val cap = spec.hard?.let { with(density) { it.corner.toPx() } }
+    val radius = if (cap == null) own else minOf(own, cap)
     return radius.coerceAtMost(minOf(size.width, size.height) / 2f)
 }
 
@@ -513,6 +543,33 @@ private fun drawShadowBand(
     n.restore()
 }
 
+/** Tebal satu lapis ekstrusi relief keras, relatif terhadap jarak [DepthSize]. */
+private const val HARD_STEP = 0.25f
+
+/** Lekuk tanpa blur: dasar datar, garis rim luar, lalu bayangan tegas di tepi atas & kiri. */
+private fun DrawScope.drawHardWell(
+    hard: HardRelief,
+    clip: Path,
+    w: Float,
+    h: Float,
+    r: Float,
+    d: Float,
+    intensity: Float,
+    fill: Boolean
+) {
+    val line = 1.dp.toPx()
+    val cavity = d * HARD_STEP * 2f
+    clipPath(clip) {
+        if (fill) drawRect(SynthwaveRecessed, size = Size(w, h), alpha = intensity)
+        drawRoundRect(
+            hard.rimLight, Offset(line / 2f, line / 2f), Size((w - line).coerceAtLeast(1f), (h - line).coerceAtLeast(1f)),
+            CornerRadius(r, r), style = Stroke(width = line), alpha = intensity
+        )
+        drawRect(hard.rimDark, size = Size(w, cavity), alpha = intensity)
+        drawRect(hard.rimDark, size = Size(cavity, h), alpha = intensity)
+    }
+}
+
 /** Peralatan gambar lekuk (cekung) yang di-cache per ukuran: jalur potong, gradien badan, bingkai bayangan dalam, bibir. */
 private class WellKit(
     private val spec: DepthSpec,
@@ -549,6 +606,11 @@ private class WellKit(
 
     /** `fill = false` -> hanya bayangan dalam + bibir (tanpa badan sumur), untuk dilapiskan di atas isi yang sudah punya latar sendiri. */
     fun draw(scope: DrawScope, intensity: Float, fill: Boolean = true) {
+        val hard = spec.hard
+        if (hard != null) {
+            scope.drawHardWell(hard, clip, w, h, r, d, intensity, fill)
+            return
+        }
         with(scope) {
             clipPath(clip) {
                 if (fill) drawRoundRect(brush = brush, cornerRadius = CornerRadius(r, r), alpha = intensity)
@@ -613,7 +675,34 @@ private class RaisedKit(
     private val well by lazy(LazyThreadSafetyMode.NONE) { WellKit(spec, w, h, r, d, blur, rimWidth, paint) }
     private val clip = Path().apply { addRoundRect(RoundRect(0f, 0f, w, h, CornerRadius(r, r))) }
 
+    private fun drawHard(scope: DrawScope, hard: HardRelief, p: Float) {
+        with(scope) {
+            val k = 1f - p
+            val corner = CornerRadius(r, r)
+            if (k > 0.01f) {
+                // Dinding ekstrusi dari yang terdalam; menyusut ke badan saat ditekan.
+                val step = d * HARD_STEP * k
+                drawRoundRect(hard.extrude3, Offset(step * 3f, step * 3f), Size(w, h), corner)
+                drawRoundRect(hard.extrude2, Offset(step * 2f, step * 2f), Size(w, h), corner)
+                drawRoundRect(hard.extrude1, Offset(step, step), Size(w, h), corner)
+            }
+            drawRoundRect(brush = body, size = Size(w, h), cornerRadius = corner)
+            if (style != null) drawCardOrnament(style, accent, r, clip)
+            val line = 1.dp.toPx()
+            drawRoundRect(
+                hard.rimLight, Offset(line / 2f, line / 2f), Size((w - line).coerceAtLeast(1f), (h - line).coerceAtLeast(1f)),
+                corner, style = Stroke(width = line), alpha = k
+            )
+            if (p > 0.01f) well.draw(this, p)
+        }
+    }
+
     fun draw(scope: DrawScope, p: Float) {
+        val hard = spec.hard
+        if (hard != null) {
+            drawHard(scope, hard, p)
+            return
+        }
         with(scope) {
             val k = 1f - p
             if (k > 0.01f) {
@@ -762,7 +851,7 @@ fun Modifier.depthRaised(
 ): Modifier = this.drawWithCache {
     val w = this.size.width
     val h = this.size.height
-    val r = cornerRadiusPx(shape, this.size, this)
+    val r = cornerRadiusPx(spec, shape, this.size, this)
     val d = depth.distance.toPx()
     val blur = depth.blur.toPx()
     val kit = RaisedKit(spec, w, h, r, d, blur, style, accent, this, ::blurPaint)
@@ -825,7 +914,7 @@ private fun DrawScope.drawPressOverlay(kit: WellKit, spec: DepthSpec, r: Float, 
 internal fun Modifier.depthPressOverlay(spec: DepthSpec, shape: Shape, depth: DepthSize, pressed: () -> Float): Modifier = this.drawWithCache {
     val w = this.size.width
     val h = this.size.height
-    val r = cornerRadiusPx(shape, this.size, this)
+    val r = cornerRadiusPx(spec, shape, this.size, this)
     val d = depth.distance.toPx()
     val blur = depth.blur.toPx()
     val lip = 1.5.dp.toPx()
@@ -861,7 +950,7 @@ fun Modifier.depthInset(
 ): Modifier = this.drawWithCache {
     val w = this.size.width
     val h = this.size.height
-    val r = cornerRadiusPx(shape, this.size, this)
+    val r = cornerRadiusPx(spec, shape, this.size, this)
     val d = depth.distance.toPx()
     val blur = depth.blur.toPx()
     val lip = 1.5.dp.toPx()
@@ -898,7 +987,7 @@ fun DepthCard(
     val surface = if (inset) modifier.depthInset(spec, shape, depth) else modifier.depthRaised(spec, shape, depth, style = style, accent = accent)
     Card(
         modifier = surface,
-        shape = shape,
+        shape = themedShape(shape),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         content = content
@@ -930,7 +1019,7 @@ fun DepthCard(
             .depthPressInput(press)
             .depthRaised(spec, shape, depth, pressed = { press.value }, style = style, accent = accent, prewarmPress = true)
             .then(if (pressOverlay) Modifier.depthPressOverlay(spec, shape, depth) { press.value } else Modifier),
-        shape = shape,
+        shape = themedShape(shape),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         interactionSource = source,
@@ -951,7 +1040,7 @@ fun DepthChip(
     leadingIcon: (@Composable () -> Unit)? = null
 ) {
     val spec = LocalDepthSpec.current
-    val shape = RoundedCornerShape(50)
+    val shape = themedShape(RoundedCornerShape(50))
     val source = remember { MutableInteractionSource() }
     val press = rememberDepthPress(source)
     val sel by animateFloatAsState(if (selected) 1f else 0f, animationSpec = tween(160), label = "depthChipSel")
@@ -1001,7 +1090,7 @@ fun DepthIconButton(
             .size(size)
             .depthPressInput(press)
             .depthRaised(spec, CircleShape, DepthSize.SMALL, pressed = { press.value }, prewarmPress = true)
-            .clip(CircleShape)
+            .clip(themedShape(CircleShape))
             .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1015,6 +1104,7 @@ fun DepthProgressBar(progress: () -> Float, modifier: Modifier = Modifier, heigh
     val spec = LocalDepthSpec.current
     val shape = RoundedCornerShape(50)
     val fill = accentGradient()
+    val cap = spec.hard?.corner
     Box(modifier = modifier.height(height).depthInset(spec, shape, DepthSize.SMALL).padding(2.dp)) {
         Box(
             modifier = Modifier
@@ -1023,11 +1113,8 @@ fun DepthProgressBar(progress: () -> Float, modifier: Modifier = Modifier, heigh
                     val fraction = progress().coerceIn(0f, 1f)
                     if (fraction > 0f) {
                         val barWidth = (size.width * fraction).coerceAtLeast(size.height)
-                        drawRoundRect(
-                            brush = fill,
-                            size = Size(barWidth, size.height),
-                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
-                        )
+                        val radius = cap?.toPx() ?: (size.height / 2f)
+                        drawRoundRect(brush = fill, size = Size(barWidth, size.height), cornerRadius = CornerRadius(radius, radius))
                     }
                 }
         )
@@ -1048,13 +1135,15 @@ fun DepthWell(
 /** Gradien aksen app (hero, CTA, ikon pilih video) — ujungnya disesuaikan agar teks [accentContent] selalu terbaca. */
 @Composable
 fun accentGradient(): Brush {
+    // Synthwave Noir: blok aksen padat (bukan `primary` yang lebih terang untuk teks).
+    if (LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_NEON) return SolidColor(SynthwaveAccent)
     val cs = MaterialTheme.colorScheme
     val darkText = cs.onPrimary.luminance() < 0.5f
     val end = if (darkText) lerp(cs.primary, Color.White, 0.28f) else lerp(cs.primary, Color.Black, 0.32f)
     return Brush.linearGradient(listOf(cs.primary, end))
 }
 
-/** Warna konten di atas [accentGradient] (`onPrimary` tema: gelap di aksen terang seperti cyan Neon, terang di aksen gelap). */
+/** Warna konten di atas [accentGradient] (`onPrimary` tema: gelap di aksen terang seperti biru es, terang di aksen gelap). */
 @Composable
 fun accentContent(): Color = MaterialTheme.colorScheme.onPrimary
 
@@ -1071,6 +1160,7 @@ fun DepthSwitch(
 ) {
     val spec = LocalDepthSpec.current
     val fill = accentGradient()
+    val cap = spec.hard?.corner
     val density = LocalDensity.current
     val knob = 26.dp
     val pad = 4.dp
@@ -1101,12 +1191,8 @@ fun DepthSwitch(
                 .padding(pad)
                 .drawBehind {
                     val reach = (travelPx * position.value + knobPx).coerceAtMost(size.width)
-                    drawRoundRect(
-                        brush = fill,
-                        size = Size(reach, size.height),
-                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                        alpha = position.value
-                    )
+                    val radius = cap?.toPx() ?: (size.height / 2f)
+                    drawRoundRect(brush = fill, size = Size(reach, size.height), cornerRadius = CornerRadius(radius, radius), alpha = position.value)
                 }
         )
         Box(
@@ -1136,6 +1222,7 @@ fun DepthSlider(
     val spec = LocalDepthSpec.current
     val fill = accentGradient()
     val accent = MaterialTheme.colorScheme.primary
+    val cap = spec.hard?.corner
     val density = LocalDensity.current
     val knob = 28.dp
     val knobPx = with(density) { knob.toPx() }
@@ -1202,11 +1289,8 @@ fun DepthSlider(
                 .drawBehind {
                     val center = knobPx / 2f + (widthPx - knobPx) * fraction
                     val reach = (center - edgePx).coerceAtLeast(size.height).coerceAtMost(size.width)
-                    drawRoundRect(
-                        brush = fill,
-                        size = Size(reach, size.height),
-                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
-                    )
+                    val radius = cap?.toPx() ?: (size.height / 2f)
+                    drawRoundRect(brush = fill, size = Size(reach, size.height), cornerRadius = CornerRadius(radius, radius))
                 }
         )
         Box(

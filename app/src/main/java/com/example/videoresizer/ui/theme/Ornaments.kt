@@ -1,7 +1,5 @@
 package com.example.videoresizer.ui.theme
 
-import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -107,12 +105,10 @@ fun Modifier.themeBackdrop(backdrop: ThemeBackdrop): Modifier = this.drawWithCac
     }
 }
 
-private const val THUMBNAIL_SCALE = 0.45f
-
 private data class ThumbnailKey(val backdrop: BackdropKey)
 
 /**
- * Batch 140: latar tema versi mini untuk pratinjau (ornamen diperkecil), di-bake sekali per tema + ukuran. Tak memakai
+ * Batch 140: latar tema untuk pratinjau (pemanggil menskala lewat densitas), di-bake sekali per tema + ukuran. Tak memakai
  * [themeBackdrop] supaya `activeBackdropBake` layar penuh tak tergusur oleh banyak pratinjau.
  */
 fun Modifier.themeThumbnail(backdrop: ThemeBackdrop): Modifier = this.drawWithCache {
@@ -123,11 +119,7 @@ fun Modifier.themeThumbnail(backdrop: ThemeBackdrop): Modifier = this.drawWithCa
         val key = ThumbnailKey(BackdropKey(backdrop.style, backdrop.bg, backdrop.accent, backdrop.accent2, wi, hi))
         DepthBakery.request(key, wi.toLong() * hi * 4L) {
             bakeBitmap(wi, hi, 0, density, opaque = true) {
-                scale(THUMBNAIL_SCALE, THUMBNAIL_SCALE, pivot = Offset.Zero) {
-                    inset(0f, 0f, size.width - size.width / THUMBNAIL_SCALE, size.height - size.height / THUMBNAIL_SCALE) {
-                        drawThemeBackdrop(backdrop)
-                    }
-                }
+                drawThemeBackdrop(backdrop)
             }
         }
     } else {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 141: pratinjau tema proporsional + temuan run #80
+
+- Pratinjau = miniatur Beranda berskala (teks, radius, ornamen ikut mengecil); tinggi kartu seragam; latar panel polos.
+- Kisi lazy diganti kisi biasa (menghilangkan 4 EI_EXPOSE_REP2 `LazyGridDsl.kt`); 2 NP `$composer` `ThemeScreen.kt` disaring.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 140: panel Tema berpratinjau + temuan run #79
 
 - `ThemeScreen.kt` (baru) menggantikan menu dropdown tema: kisi kartu pratinjau per tema.
@@ -158,13 +164,3 @@ User (2 Des 2026, Video ke GIF): "handle kegemukan jadi trim sering meleset" dan
 - Pratinjau: `playFromTrimStart` (menyala saat video baru, handle digeser, putaran selesai; padam saat user memindahkan posisi di linimasa atau mulai memutar) -> Play mulai tepat di awal potongan (seek `EXACT`); handle dilepas -> seek `EXACT` ke titik trim (selama menggeser tetap `CLOSEST_SYNC`); pratinjau dengan trim tersimpan langsung ke awal potongan; polling berhenti tepat di akhir potongan (tidur <= sisa waktu, maks 100 ms). Scrub/ketuk linimasa tetap mempertahankan posisi (Batch 99).
 
 **Verifikasi:** kotlinc parse 0 galat sintaks (sisa galat = noise tanpa classpath, sama dgn sebelum perubahan); detekt 0 (`MainActivity.kt`, kontrol positif terbukti mendeteksi); kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, perilaku di HP (ketepatan handle, Play dari awal potongan, kehalusan seek `EXACT` pada video 1080p).
-
-## Batch 126: palet kontinu — Target ukuran mendarat di 97-99% target
-
-Tangkapan layar user (v125): Target 14 MB -> 12,9 MB; percobaan 31,9% -> 12,9 MB tetapi 35,8% -> 15,9 MB: ukuran melompat ~3 MB karena palet turun bertingkat (63 -> 31) di 35%, sehingga pencarian tak bisa mendarat di antaranya.
-
-**Perubahan (2 berkas kode):** `GifEncoder.kt`: `GifQualityProfile.paletteCap(percent)` interpolasi linear (255 @ 85, 127 @ 65, 63 @ 35, 31 @ 10) menggantikan ambang bertingkat; `GifSizeTargetSearch.DEFAULT_SLOPE` 0,013 (dari klip user). `GifEncoderTest.kt`: ekspektasi palet 70% = 159; tes palet kontinu.
-
-**Uji nyata (encode sungguhan, klip gerak-tinggi):** 10 kasus (Tinggi/Standar x 3,0/4,5/5,5/6,5/8,0 MB): semua 97-99% target dalam 3-4 percobaan (sebelumnya terburuk 89%).
-
-**Verifikasi:** kotlinc 0 galat; 32 tes lulus; detekt 0 (2 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, hasil nyata di HP.

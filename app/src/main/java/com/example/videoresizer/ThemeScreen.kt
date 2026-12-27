@@ -6,8 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -33,17 +34,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.videoresizer.ui.theme.AppThemeStyle
 import com.example.videoresizer.ui.theme.FitText
@@ -52,8 +58,13 @@ import com.example.videoresizer.ui.theme.accentContent
 import com.example.videoresizer.ui.theme.accentGradient
 import com.example.videoresizer.ui.theme.drawHeroArt
 import com.example.videoresizer.ui.theme.rememberThemeBackdrop
-import com.example.videoresizer.ui.theme.themeBackdrop
 import com.example.videoresizer.ui.theme.themeThumbnail
+
+private val PREVIEW_WIDTH = 360.dp
+private val PREVIEW_HEIGHT = 420.dp
+private val COLUMN_TARGET = 180.dp
+private val SCREEN_PADDING = 16.dp
+private val CARD_GAP = 14.dp
 
 /** Satu pilihan di panel Tema. [key] = nilai yang disimpan; [style] = tampilan yang dipratinjau. */
 @Immutable
@@ -66,8 +77,8 @@ fun ThemeScreen(options: List<ThemeOption>, selectedKey: String, onSelect: (Stri
     val haptic = LocalHapticFeedback.current
     BackHandler(onBack = onBack)
     Scaffold(
-        modifier = Modifier.fillMaxSize().themeBackdrop(rememberThemeBackdrop()),
-        containerColor = Color.Transparent,
+        // Latar polos (bukan ornamen tema) supaya panel tak bersaing dengan kartu pratinjau.
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { FitText("Tema", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
@@ -85,17 +96,29 @@ fun ThemeScreen(options: List<ThemeOption>, selectedKey: String, onSelect: (Stri
             )
         }
     ) { padding ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 150.dp),
-            modifier = Modifier.fillMaxSize().padding(padding).selectableGroup(),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(options, key = { it.key }, contentType = { "theme" }) { option ->
-                ThemeCard(option, selected = option.key == selectedKey) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelect(option.key)
+        // Kisi biasa (bukan lazy): hanya 9 kartu, dan lebar kartu dibutuhkan untuk menskala pratinjau.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
+            val columns = maxOf(2, (maxWidth / COLUMN_TARGET).toInt())
+            val cardWidth = (maxWidth - SCREEN_PADDING * 2 - CARD_GAP * (columns - 1)) / columns
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .selectableGroup()
+                    .padding(SCREEN_PADDING),
+                verticalArrangement = Arrangement.spacedBy(CARD_GAP)
+            ) {
+                for (row in options.chunked(columns)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+                        for (option in row) {
+                            key(option.key) {
+                                ThemeCard(option, selected = option.key == selectedKey, width = cardWidth) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(option.key)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -103,21 +126,21 @@ fun ThemeScreen(options: List<ThemeOption>, selectedKey: String, onSelect: (Stri
 }
 
 @Composable
-private fun ThemeCard(option: ThemeOption, selected: Boolean, onClick: () -> Unit) {
+private fun ThemeCard(option: ThemeOption, selected: Boolean, width: Dp, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val border = if (selected) BorderStroke(3.dp, colors.primary) else BorderStroke(1.dp, colors.outline)
-    val shape = MaterialTheme.shapes.large
+    val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(width)
             .clip(shape)
             .background(colors.surfaceContainer)
             .border(border, shape)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
     ) {
-        ThemePreview(option.style)
+        ThemePreview(option.style, width)
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -126,6 +149,8 @@ private fun ThemeCard(option: ThemeOption, selected: Boolean, onClick: () -> Uni
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = colors.onSurface,
+                // Dua baris selalu disediakan supaya tinggi kartu seragam; nama panjang tak dipotong.
+                minLines = 2,
                 modifier = Modifier.weight(1f)
             )
             if (selected) {
@@ -135,50 +160,91 @@ private fun ThemeCard(option: ThemeOption, selected: Boolean, onClick: () -> Uni
     }
 }
 
-/** Miniatur Beranda dalam tema [style]; hiasan saja, jadi dikeluarkan dari semantics. */
+/**
+ * Miniatur Beranda dalam tema [style]. Digambar pada kanvas rancangan [PREVIEW_WIDTH] x [PREVIEW_HEIGHT] lalu diperkecil
+ * lewat densitas, sehingga teks, radius, dan ornamen menyusut seproporsi (skala huruf sistem tak berlaku pada gambar mini).
+ * Hiasan saja, jadi dikeluarkan dari semantics.
+ */
 @Composable
-private fun ThemePreview(style: AppThemeStyle) {
+private fun ThemePreview(style: AppThemeStyle, width: Dp) {
+    val screen = LocalDensity.current
+    val mini = Density(screen.density * (width / PREVIEW_WIDTH), fontScale = 1f)
     VideoResizerTheme(style = style, dynamicColor = false, applySystemBars = false) {
-        val colors = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 156.dp)
-                .themeThumbnail(rememberThemeBackdrop())
-                .clearAndSetSemantics {}
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Vidsize", style = MaterialTheme.typography.titleMedium, color = colors.onBackground)
-            Box(
+        CompositionLocalProvider(LocalDensity provides mini) {
+            val colors = MaterialTheme.colorScheme
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(accentGradient())
-                    .drawBehind { drawHeroArt(style) }
-                    .padding(10.dp),
-                contentAlignment = Alignment.BottomStart
+                    .size(PREVIEW_WIDTH, PREVIEW_HEIGHT)
+                    .themeThumbnail(rememberThemeBackdrop())
+                    .clearAndSetSemantics {}
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Text("Mulai", style = MaterialTheme.typography.labelMedium, color = accentContent())
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PreviewTile(colors.primary, Modifier.weight(1f))
-                PreviewTile(colors.secondary, Modifier.weight(1f))
+                PreviewHeader()
+                PreviewHero(style)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PreviewTile(colors.primary, Modifier.weight(1f))
+                    PreviewTile(colors.secondary, Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PreviewTile(dot: Color, modifier: Modifier = Modifier) {
+private fun PreviewHeader() {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
-    Column(
-        modifier = modifier.clip(shape).background(colors.surface).border(1.dp, colors.outline, shape).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(Modifier.size(14.dp).background(dot, CircleShape))
-        Box(Modifier.fillMaxWidth().height(4.dp).background(colors.onSurfaceVariant, CircleShape))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "Vidsize",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.onBackground,
+            modifier = Modifier.weight(1f)
+        )
+        repeat(2) { Box(Modifier.size(40.dp).background(colors.surface, CircleShape).border(1.dp, colors.outline, CircleShape)) }
     }
+}
+
+@Composable
+private fun PreviewHero(style: AppThemeStyle) {
+    val onAccent = accentContent()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(160.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(accentGradient())
+            .drawBehind { drawHeroArt(style) }
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)
+    ) {
+        PreviewBar(onAccent, 170.dp)
+        PreviewBar(onAccent.copy(alpha = 0.6f), 120.dp)
+        Text(
+            "Mulai",
+            style = MaterialTheme.typography.titleMedium,
+            color = onAccent,
+            modifier = Modifier.background(onAccent.copy(alpha = 0.2f), CircleShape).padding(horizontal = 20.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun PreviewTile(accent: Color, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    Column(
+        modifier = modifier.height(128.dp).clip(shape).background(colors.surface).border(1.dp, colors.outline, shape).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(40.dp).background(accent, MaterialTheme.shapes.small))
+        PreviewBar(colors.onSurface, 90.dp)
+        PreviewBar(colors.onSurfaceVariant, 60.dp)
+    }
+}
+
+@Composable
+private fun PreviewBar(color: Color, width: Dp) {
+    Box(Modifier.size(width, 10.dp).background(color, CircleShape))
 }

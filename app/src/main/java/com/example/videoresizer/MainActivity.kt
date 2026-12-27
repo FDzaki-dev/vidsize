@@ -4794,6 +4794,13 @@ private fun SettingsTabBar(
         val (x1, w1) = points[next]
         return w0 + (w1 - w0) * ((x - x0) / (x1 - x0))
     }
+    // Batch 150: warna teks mengikuti posisi penanda (bukan melompat duluan ke tab tujuan).
+    val underPill by remember {
+        derivedStateOf {
+            if (!placed) latestSelected
+            else tabs.minByOrNull { kotlin.math.abs((centerOf(it) ?: 0f) - center.value) } ?: latestSelected
+        }
+    }
     // Batch 83: jalur tab = LEKUK cekung; tab aktif = tombol TIMBUL di dalam lekuk (teks aksen).
     Box(
         modifier = Modifier
@@ -4814,8 +4821,12 @@ private fun SettingsTabBar(
                             translationX = center.value - pillWidth / 2f
                             scaleX = widthAt(center.value) / pillWidth
                         }
-                        .depthRaised(spec, tabShape, DepthSize.SMALL)
-                )
+                        .depthRaised(spec, tabShape, DepthSize.SMALL),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    // Garis bawah ikut di dalam penanda, jadi meluncur bersama.
+                    Box(Modifier.padding(bottom = 9.dp).size(width = 18.dp, height = 2.dp).background(MaterialTheme.colorScheme.primary))
+                }
             }
         }
         Row(
@@ -4861,14 +4872,14 @@ private fun SettingsTabBar(
                     Text(
                         tab.label,
                         style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (tab == underPill) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (tab == underPill) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Visible
                     )
-                    val indicator = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                    Box(modifier = Modifier.size(width = 18.dp, height = 2.dp).background(indicator))
+                    // Ruang garis bawah; garisnya sendiri digambar di penanda.
+                    Spacer(modifier = Modifier.size(width = 18.dp, height = 2.dp))
                   }
                 }
             }
@@ -5812,7 +5823,13 @@ private fun ensureThumbDir(baseDir: File): File {
     return dir
 }
 
-/** Grabs the first frame of [videoFile] and saves it as a JPEG at [thumbnailFile]. Returns success. */
+/** Batch 150: true bila bingkai nyaris hitam total (sampel kisi 8x8), mis. pembuka fade-in. */
+private fun isNearlyBlack(frame: Bitmap): Boolean = (0 until 64).all { i ->
+    val pixel = frame.getPixel((i % 8) * frame.width / 8, (i / 8) * frame.height / 8)
+    android.graphics.Color.red(pixel) + android.graphics.Color.green(pixel) + android.graphics.Color.blue(pixel) < 48
+}
+
+/** Grabs the first non-black frame (at 0s, 1s, or 3s) of [videoFile] and saves it as a JPEG at [thumbnailFile]. Returns success. */
 private fun extractVideoThumbnail(videoFile: File, thumbnailFile: File): Boolean {
     val retriever = MediaMetadataRetriever()
     return try {
@@ -5823,7 +5840,13 @@ private fun extractVideoThumbnail(videoFile: File, thumbnailFile: File): Boolean
             }
         ) {
             retriever.setDataSource(videoFile.absolutePath)
-            val frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return false
+            var frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return false
+            for (timeUs in longArrayOf(1_000_000L, 3_000_000L)) {
+                if (!isNearlyBlack(frame)) break
+                val later = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: break
+                frame.recycle()
+                frame = later
+            }
             java.io.FileOutputStream(thumbnailFile).use { out ->
                 frame.compress(Bitmap.CompressFormat.JPEG, 85, out)
             }

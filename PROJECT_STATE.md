@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 149**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 150**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 149]
+## [RESUME POINT — Batch 150]
+BUG teks/garis bawah tab mendahului penanda (rekaman user v149) + thumbnail Riwayat hitam -> SELESAI di ZIP v150, NOT VERIFIED -> NEXT: push; di HP cek geser bar + satu export video berawalan gelap; lalu T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. v149 jalan di HP (rekaman: penanda meluncur). GOTCHA: thumbnail lama tidak dibuat ulang.
+
+## Sebelumnya (Batch 149)
 BUG bar tab Resizer tak bisa digeser meluncur (user 27 Des 2026, v148: hanya isi yang bisa digeser) -> SELESAI di ZIP v149, NOT VERIFIED -> NEXT: push; di HP cek geser di bar (penanda ikut jari, 5 tab, font besar), ketuk tab, geser isi; lalu T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. Belum dikerjakan: thumbnail Riwayat hitam (frame awal video gelap, screenshot 27 Des). Riwayat v148 tampil di HP (screenshot). GOTCHA: penanda hanya digeser/diskala di graphicsLayer; jangan animasikan lebarnya (bake baru tiap frame).
 
 ## Sebelumnya (Batch 148)

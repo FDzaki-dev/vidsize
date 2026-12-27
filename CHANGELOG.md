@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 150: tab serempak dan thumbnail tak hitam
+
+- Warna teks dan garis bawah tab ikut meluncur bersama penanda.
+- Thumbnail hasil baru melewati bingkai pembuka yang hitam (coba detik 1 lalu 3).
+- NOT VERIFIED di CI/HP.
+
 ## Batch 149: bar tab meluncur
 
 - Geser jari di bar tab: penanda aktif mengikuti jari dan isi berganti mengikuti.
@@ -90,11 +96,3 @@
 - Laporan +MARKERS, ENV_RAW, detektDebug, lint lengkap, stack tes, deprecation Gradle, assembleDebug, durasi job.
 - Artifact: `VS_report_batch-<B>_run-<N>`, isi `laporan-untuk-claude.txt`.
 - Kedua workflow: cache read-only saat push, concurrency cancel. NOT VERIFIED di CI.
-
-## Batch 135: repo dirapikan + label CI diringkas
-
-- README baru: menu pintasan + Sorotan yang bisa dilipat; detail pindah ke `docs/`.
-- Tambah templat issue/PR, `CONTRIBUTING.md`, `.editorconfig`.
-- Hapus `docs/archive/`, `FILE_MANIFEST.txt`; `MICRO_POLISH_GUIDE.md` pindah ke `docs/`. Riwayat lama ada di git.
-- Label workflow: `APK` dan `Laporan`; artifact `Vidsize-1.<run>.apk`, `Vidsize-laporan-<run>`, `Vidsize-log-gagal-<run>`. Nama file workflow, tag, dan versi tetap.
-- Kode Kotlin tidak diubah. NOT VERIFIED di CI.

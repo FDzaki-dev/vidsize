@@ -4,7 +4,7 @@
 
 ```text
 .
-├── .github/          workflow CI, templat issue & PR
+├── .github/          workflow CI, skrip CI, templat issue & PR
 ├── app/              modul aplikasi (src/main, src/test)
 ├── config/           detekt & SpotBugs
 ├── docs/             fitur, build, struktur, panduan polish

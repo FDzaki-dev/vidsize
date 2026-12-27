@@ -7,9 +7,11 @@
 | Workflow | Berkas | Keluaran |
 |---|---|---|
 | **APK** | `.github/workflows/build.yml` | GitHub Release + `Vidsize-1.<run>.apk` |
-| **Laporan** | `.github/workflows/android-artifact.yml` | `Vidsize-laporan-<run>` (7 hari, non-blocking) |
+| **Laporan** | `.github/workflows/android-artifact.yml` | `VS_report_batch-<B>_run-<N>` (7 hari, non-blocking) |
 
 Keduanya berjalan otomatis saat push ke `main`, atau manual dari tab Actions.
+
+Cache Gradle hanya ditulis saat run manual atau terjadwal (mingguan); push hanya membaca.
 
 ## Penandatanganan
 

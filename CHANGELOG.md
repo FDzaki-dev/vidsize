@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 136: workflow Laporan paralel + label artifact baru
+
+- Matrix 5 part, part sementara digabung lalu dihapus; logika dipindah ke `.github/scripts/`.
+- Laporan +MARKERS, ENV_RAW, detektDebug, lint lengkap, stack tes, deprecation Gradle, assembleDebug, durasi job.
+- Artifact: `VS_report_batch-<B>_run-<N>`, isi `laporan-untuk-claude.txt`.
+- Kedua workflow: cache read-only saat push, concurrency cancel. NOT VERIFIED di CI.
+
 ## Batch 135: repo dirapikan + label CI diringkas
 
 - README baru: menu pintasan + Sorotan yang bisa dilipat; detail pindah ke `docs/`.
@@ -172,17 +179,3 @@ Laporan user setelah v121: "meleset 12,5 MB" (arah belum jelas). Run #62: build 
 **Perubahan (4 berkas kode):** `GifEncoder.kt`: `GifSizeTargetSearch` memakai loop eksplisit (perilaku sama) + `summary()`; `GifExporter.kt`: `Success.passLog`; `MainActivity.kt`: kartu hasil menampilkan "Percobaan: 70% -> 20.4 MB; 47% -> 13.6 MB" pada mode Target; `GifEncoderTest.kt`: tes ringkasan.
 
 **Verifikasi:** kotlinc 0 galat; 30 tes lulus (pengganti JUnit buatan sendiri); detekt 0 (4 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, perilaku Target ukuran di HP, penyebab "meleset 12,5 MB".
-
-## Batch 121: Mode "Target ukuran" (maks 14 MB) — persen Kompres dicari otomatis
-
-User (setelah v120): "tampilan doang yang downgrade. ukuran nya nggak!!"; usulan target ukuran disetujui: "target ukuran maks 14 MB".
-
-**Perubahan (4 berkas kode):**
-- `GifEncoder.kt`: `GifSizeTargetSearch` — mencari persen Kompres tertinggi yang hasilnya <= target, maks 4 encoding (mulai 70%, interpolasi sekan di ln(ukuran), terjepit antara persen layak tertinggi dan persen gagal terendah; percobaan terakhir tanpa hasil layak = 10%).
-- `GifExporter.kt`: `export(..., targetBytes)` -> `exportToTarget` (percobaan ke berkas `.try`, terbaik dipromosikan ke keluaran, `.try` dibersihkan); `Success.compressPercentUsed` + `targetReached`; progres gabungan antar percobaan.
-- `MainActivity.kt` (`GifScreen`): panel Simpan: "Target ukuran" (bawaan aktif) + slider "Ukuran maksimum" 1..14 MB (bawaan 14); Kompres manual hanya bila target dimatikan; kartu hasil menampilkan "Kompres otomatis N%" dan peringatan "Target N MB tidak tercapai" bila perlu.
-- `GifEncoderTest.kt`: 2 tes pencarian (berat/ringan/mustahil; kurva ukur tak log-linear untuk 4 target) -> 15 tes.
-
-Resolusi dan FPS tetap tidak diubah otomatis (aturan Batch 117).
-
-**Verifikasi:** kotlinc 0 galat; 30 tes lulus (pengganti JUnit buatan sendiri); detekt 0 (4 berkas); kurung `MainActivity.kt` seimbang. NOT VERIFIED: Gradle/Compose, SpotBugs, lintDebug, ArchUnit, lama ekspor multi-pass di HP, hasil pada video asli.

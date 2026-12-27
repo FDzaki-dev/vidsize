@@ -187,4 +187,10 @@
     <Bug pattern="UUF_UNUSED_PUBLIC_OR_PROTECTED_FIELD"/>
     <Field name="$stable"/>
   </Match>
+  <!-- Batch 143 (run #82): Ornaments.kt:909 drawHeroArt = when exhaustive atas enum AppThemeStyle (kelengkapan dijamin kompiler Kotlin), bukan switch tanpa default. -->
+  <Match>
+    <Bug pattern="SF_SWITCH_NO_DEFAULT"/>
+    <Class name="com.example.videoresizer.ui.theme.OrnamentsKt"/>
+    <Method name="drawHeroArt"/>
+  </Match>
 </FindBugsFilter>

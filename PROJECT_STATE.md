@@ -1,12 +1,15 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 142**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 143**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 142]
-FEAT tema Synthwave Noir (ganti Midnight Neon) -> SELESAI di ZIP v142, NOT VERIFIED (tanpa kompilasi Compose) -> NEXT: push; cek laporan + tampilan tema di HP. GOTCHA: enum/kunci simpan tetap `MIDNIGHT_NEON`; `primary` = orkid `#C84B91` (terbaca sebagai teks), blok aksen = `SynthwaveAccent` lewat `accentGradient()`; sudut 2dp = `DepthSpec.hard` + `themedShape()` (klip baru wajib memakainya). Inter/JetBrains Mono tidak dibundel; judul tidak dipaksa huruf kapital.
+## [RESUME POINT — Batch 143]
+FEAT refactor UI premium BERTAHAP (permintaan user 27 Des 2026: tidak generik, ultra premium) -> tahap 1 Beranda SELESAI di ZIP v143, NOT VERIFIED -> NEXT: push; cek laporan + Beranda di HP (semua tema, font besar). Sisa: T2 editor Resizer (dok + tab), T3 Riwayat, T4 GIF/Kompres/Batch + dialog/pemilih video, T5 miniatur panel Tema (masih meniru Beranda lama). GOTCHA: motif khas ada di `ui/theme/Signature.kt` (statis, tanpa blur); pakai ulang, jangan buat gaya baru per layar.
+
+## Sebelumnya (Batch 142)
+FEAT tema Synthwave Noir (ganti Midnight Neon) -> SELESAI; CI run #82: build, 72 tes, ArchUnit, detekt, lint LULUS, SpotBugs 1 (ditangani Batch 143); logcat v1.169: tanpa crash, jank 0,10%; tampilan tema NOT VERIFIED. GOTCHA: enum/kunci simpan tetap `MIDNIGHT_NEON`; `primary` = orkid `#C84B91` (terbaca sebagai teks), blok aksen = `SynthwaveAccent` lewat `accentGradient()`; sudut 2dp = `DepthSpec.hard` + `themedShape()` (klip baru wajib memakainya). Inter/JetBrains Mono tidak dibundel; judul tidak dipaksa huruf kapital.
 
 ## Sebelumnya (Batch 141)
 BUG pratinjau tema berdesakan (screenshot user) + SpotBugs run #80 (6) -> SELESAI di ZIP v141, NOT VERIFIED -> NEXT: push; cek laporan + tampilan panel di HP. GOTCHA: pratinjau diskala lewat `LocalDensity` (kanvas 360x420 dp); jangan pakai ukuran kecil langsung.

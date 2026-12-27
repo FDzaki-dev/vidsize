@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -140,6 +141,10 @@ import com.example.videoresizer.ui.theme.VideoResizerTheme
 import com.example.videoresizer.ui.theme.accentContent
 import com.example.videoresizer.ui.theme.accentGradient
 import com.example.videoresizer.ui.theme.themedShape
+import com.example.videoresizer.ui.theme.RatioStrip
+import com.example.videoresizer.ui.theme.SectionRule
+import com.example.videoresizer.ui.theme.drawCompressSignature
+import com.example.videoresizer.ui.theme.drawHistorySignature
 import com.example.videoresizer.ui.theme.depthInset
 import com.example.videoresizer.ui.theme.depthPressInput
 import com.example.videoresizer.ui.theme.depthPressOverlay
@@ -1113,17 +1118,17 @@ private fun HomeScreen(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Vidsize",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
+                        "STUDIO VIDEO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 3.sp,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        "Semua alat video dalam satu aplikasi",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "Vidsize",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
                 HomeActionButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onUpdateClick() }) {
@@ -1138,20 +1143,14 @@ private fun HomeScreen(
             Spacer(modifier = Modifier.height(4.dp))
             HomeHeroCard(onClick = onOpenResizer)
 
-            Text(
-                "ALAT LAINNYA",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.2.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 6.dp)
-            )
+            SectionRule("ALAT LAINNYA", modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HomeToolCard(
                     icon = Icons.Filled.Compress,
                     label = "Kompres Video",
                     desc = "Perkecil ukuran file",
                     accent = Color(0xFFFFB347),
+                    signature = { drawCompressSignature(it) },
                     onClick = onOpenCompressor,
                     modifier = Modifier.weight(1f)
                 )
@@ -1160,6 +1159,7 @@ private fun HomeScreen(
                     label = "Riwayat",
                     desc = "Lihat hasil ekspor sebelumnya",
                     accent = Color(0xFFA78BFA),
+                    signature = { drawHistorySignature(it) },
                     onClick = onOpenStudio,
                     modifier = Modifier.weight(1f)
                 )
@@ -1182,7 +1182,7 @@ private fun HomeHiddenGems(onOpenGif: () -> Unit, onOpenBatch: () -> Unit, onOpe
     var expanded by rememberSaveable { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = tween(220), label = "gemChevron")
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val shape = RoundedCornerShape(18.dp)
+    val shape = themedShape(RoundedCornerShape(18.dp))
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1283,7 +1283,7 @@ private fun HomeGemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(themedShape(RoundedCornerShape(14.dp)))
             .clickable(role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -1294,7 +1294,7 @@ private fun HomeGemRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(themedShape(RoundedCornerShape(11.dp)))
                 .background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
@@ -1478,43 +1478,37 @@ private fun HomeHeroCard(onClick: () -> Unit) {
                 .background(accentGradient())
                 .drawBehind { drawHeroArt(style) }
         ) {
-            Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(onAccent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Crop, contentDescription = null, tint = onAccent)
-                }
-                Spacer(modifier = Modifier.height(10.dp))
+            Column(modifier = Modifier.padding(22.dp)) {
+                RatioStrip(color = onAccent)
+                Spacer(modifier = Modifier.height(22.dp))
                 Text(
                     "Resize / Edit Video",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = onAccent
                 )
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     "Ukuran, rasio, trim, watermark, dan teks dalam satu alur",
                     style = MaterialTheme.typography.bodyMedium,
                     color = onAccent.copy(alpha = 0.88f)
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(onAccent.copy(alpha = 0.20f))
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Text("Mulai", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = onAccent)
-                    Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.height(18.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(onAccent.copy(alpha = 0.30f)))
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Buka editor",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = onAccent,
+                        modifier = Modifier.weight(1f)
+                    )
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
                         tint = onAccent,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1529,6 +1523,7 @@ private fun HomeToolCard(
     label: String,
     desc: String,
     accent: Color,
+    signature: DrawScope.(Color) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1560,8 +1555,12 @@ private fun HomeToolCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            DepthWell(modifier = Modifier.size(46.dp), shape = RoundedCornerShape(15.dp)) {
-                Icon(icon, contentDescription = null, tint = tint)
+            Row(modifier = Modifier.fillMaxWidth()) {
+                DepthWell(modifier = Modifier.size(46.dp), shape = RoundedCornerShape(15.dp)) {
+                    Icon(icon, contentDescription = null, tint = tint)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Box(modifier = Modifier.size(width = 40.dp, height = 28.dp).drawBehind { signature(tint) })
             }
             Column {
                 // Batch 134: kartu bertinggi tetap (152dp) -> FitText (kecilkan sampai muat), bukan potong "…".

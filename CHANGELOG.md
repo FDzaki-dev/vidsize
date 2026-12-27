@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 143: refactor UI premium tahap 1 (Beranda) + temuan run #82
+
+- Header bergaya editorial; kartu utama memakai deret bingkai rasio dan baris aksi bergaris rambut.
+- Kartu alat diberi motif khas (batang ukuran, tumpukan hasil); kepala seksi bergaris; baris permata ikut sudut tema.
+- `ui/theme/Signature.kt` baru. SpotBugs `SF_SWITCH_NO_DEFAULT` `drawHeroArt` disaring sempit.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 142: tema Midnight Neon diganti Synthwave Noir
 
 - Palet aspal/indigo/magenta-violet sesuai spesifikasi tema 04; sudut 2dp; judul berjarak 0,14em, label monospace.
@@ -147,15 +154,3 @@ User (setelah v128, menjawab tawaran opsi): "ya, ganggu banget itumah" — sisa 
 **Perubahan (1 berkas kode, `MainActivity.kt`, `VideoEditorPreview`, 1 baris):** `onDragEnd` handle akhir kini memarkir pratinjau di awal potongan (seek EXACT selagi jeda), sama seperti handle awal; Play selalu instan. Konsekuensi disengaja: frame akhir terlihat selama menggeser handle akhir (keyframe terdekat), bukan lagi sebagai frame tepat setelah dilepas.
 
 **Verifikasi:** kotlinc parse 0 galat sintaks (jumlah galat tanpa-classpath sama dgn v128: 3446); detekt 0; kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, hilangnya semua delay Play di HP.
-
-## Batch 128: Play pratinjau trim tak lagi tertunda (regresi Batch 127)
-
-User (setelah v127): "kenapa setiap playback selalu delay sepersekian detik?!!".
-
-**Akar masalah (dari kode):** Batch 127 membuat setiap Play dari awal potongan memanggil seek EXACT (bilas codec + decode ulang dari keyframe, puluhan-ratusan md) walaupun pratinjau sudah diparkir tepat di awal potongan (handle awal dilepas, video baru, putaran selesai): seek itu tak mengubah apa pun tetapi menunda frame pertama.
-
-**Perubahan (1 berkas kode, `MainActivity.kt`, `VideoEditorPreview`):** Play melewati seek bila posisi sudah di awal potongan (toleransi 40 md); seek EXACT hanya bila posisi di luar rentang atau `playFromTrimStart` dan belum terparkir di awal. Saat putaran selesai pratinjau langsung kembali ke awal potongan (seek EXACT selagi jeda) sehingga Play berikutnya instan. Polling kini juga berkunci `startMs`.
-
-**Sisa delay (by design):** Play pertama setelah handle AKHIR dilepas, karena pratinjau diparkir di frame akhir agar titik potong terlihat dan harus loncat ke awal.
-
-**Verifikasi:** kotlinc parse 0 galat sintaks (jumlah galat tanpa-classpath sama dgn v127: 3446); detekt 0; kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, hilangnya delay di HP.

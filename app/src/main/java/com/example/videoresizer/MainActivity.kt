@@ -161,7 +161,7 @@ import java.util.Locale
 import java.util.UUID
 
 private enum class ThemePreference { SYSTEM, LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE_GLASS, BURGUNDY_OLD_MONEY, COSMIC_ORANGE, MIDNIGHT_FOREST }
-private enum class Screen { HOME, MAIN, STUDIO, BATCH, GIF, COMPRESSOR, LOGCAT }
+private enum class Screen { HOME, MAIN, STUDIO, BATCH, GIF, COMPRESSOR, LOGCAT, THEME }
 
 private const val FRAME_STEP_CAP_NS = 24_000_000L
 
@@ -230,7 +230,8 @@ private fun PushScreen(visible: Boolean, shown: MutableFloatState, content: @Com
 }
 
 private fun Screen.isTool(): Boolean =
-    this == Screen.STUDIO || this == Screen.BATCH || this == Screen.GIF || this == Screen.COMPRESSOR || this == Screen.LOGCAT
+    this == Screen.STUDIO || this == Screen.BATCH || this == Screen.GIF || this == Screen.COMPRESSOR || this == Screen.LOGCAT ||
+        this == Screen.THEME
 
 /**
  * Batch 81: status update TINGKAT-APLIKASI. Hidup di [VideoResizerApp] (akar), bukan di salah satu layar alat, supaya
@@ -248,7 +249,20 @@ private sealed class UpdateUi {
     data class Failed(val message: String, val info: AppUpdater.UpdateInfo?) : UpdateUi()
 }
 
-/** Label menu tema Beranda. Fungsi (bukan `val` daftar) supaya tak ada field statis yang bisa "bocor" (SpotBugs MS_EXPOSE_REP, run #22). */
+/** Gaya yang benar-benar ditampilkan untuk [pref] (SSOT: akar app + pratinjau panel Tema). */
+private fun styleFor(pref: ThemePreference, systemDark: Boolean): com.example.videoresizer.ui.theme.AppThemeStyle = when (pref) {
+    ThemePreference.SYSTEM -> if (systemDark) com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_BLUE_GLASS else com.example.videoresizer.ui.theme.AppThemeStyle.LIGHT
+    ThemePreference.LIGHT -> com.example.videoresizer.ui.theme.AppThemeStyle.LIGHT
+    ThemePreference.DARK -> com.example.videoresizer.ui.theme.AppThemeStyle.DARK
+    ThemePreference.MIDNIGHT_NEON -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_NEON
+    ThemePreference.WARM_PAPER -> com.example.videoresizer.ui.theme.AppThemeStyle.WARM_PAPER
+    ThemePreference.MIDNIGHT_BLUE_GLASS -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_BLUE_GLASS
+    ThemePreference.BURGUNDY_OLD_MONEY -> com.example.videoresizer.ui.theme.AppThemeStyle.BURGUNDY_OLD_MONEY
+    ThemePreference.COSMIC_ORANGE -> com.example.videoresizer.ui.theme.AppThemeStyle.COSMIC_ORANGE
+    ThemePreference.MIDNIGHT_FOREST -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_FOREST
+}
+
+/** Label tema. Fungsi (bukan `val` daftar) supaya tak ada field statis yang bisa "bocor" (SpotBugs MS_EXPOSE_REP, run #22). */
 private fun themeLabel(pref: ThemePreference): String = when (pref) {
     ThemePreference.SYSTEM -> "Ikuti sistem"
     ThemePreference.LIGHT -> "Terang"
@@ -309,17 +323,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val resolvedStyle = when (themePref) {
-                ThemePreference.SYSTEM -> if (systemDark) com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_BLUE_GLASS else com.example.videoresizer.ui.theme.AppThemeStyle.LIGHT
-                ThemePreference.LIGHT -> com.example.videoresizer.ui.theme.AppThemeStyle.LIGHT
-                ThemePreference.DARK -> com.example.videoresizer.ui.theme.AppThemeStyle.DARK
-                ThemePreference.MIDNIGHT_NEON -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_NEON
-                ThemePreference.WARM_PAPER -> com.example.videoresizer.ui.theme.AppThemeStyle.WARM_PAPER
-                ThemePreference.MIDNIGHT_BLUE_GLASS -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_BLUE_GLASS
-                ThemePreference.BURGUNDY_OLD_MONEY -> com.example.videoresizer.ui.theme.AppThemeStyle.BURGUNDY_OLD_MONEY
-                ThemePreference.COSMIC_ORANGE -> com.example.videoresizer.ui.theme.AppThemeStyle.COSMIC_ORANGE
-                ThemePreference.MIDNIGHT_FOREST -> com.example.videoresizer.ui.theme.AppThemeStyle.MIDNIGHT_FOREST
-            }
+            val resolvedStyle = styleFor(themePref, systemDark)
 
             // Batch 61: haptic bawaan Compose (TextHandleMove) terlalu tipis di HP; ganti SEKALI di akar supaya
             // semua titik panggil `LocalHapticFeedback.current` di bawahnya memakai getaran Vibrator (lihat Haptics.kt).
@@ -770,7 +774,7 @@ private fun VideoResizerApp(
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             val ready = updateUi.value as? UpdateUi.Ready
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && ready != null && !SilentInstaller.hasAttempted &&
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && ready != null && !SilentInstaller.hasAttempted() &&
                 safeToInstall() && AppUpdater.canInstall(context)
             ) {
                 SilentInstaller.install(context, ready.apk, userInitiated = false)
@@ -813,10 +817,11 @@ private fun VideoResizerApp(
     val compressorShown = remember { mutableFloatStateOf(0f) }
     val studioShown = remember { mutableFloatStateOf(0f) }
     val logcatShown = remember { mutableFloatStateOf(0f) }
+    val themeShown = remember { mutableFloatStateOf(0f) }
     val toolProgress = {
         maxOf(
             maxOf(maxOf(batchShown.floatValue, gifShown.floatValue), maxOf(compressorShown.floatValue, studioShown.floatValue)),
-            logcatShown.floatValue
+            maxOf(logcatShown.floatValue, themeShown.floatValue)
         )
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -868,8 +873,6 @@ private fun VideoResizerApp(
                     .then(if (homeDrawn) Modifier else Modifier.clearAndSetSemantics {})
             ) {
                 HomeScreen(
-                    themePref = themePref,
-                    onThemePrefChange = onThemePrefChange,
                     update = updateUi,
                     onUpdateClick = {
                         when (updateUi.value) {
@@ -883,9 +886,22 @@ private fun VideoResizerApp(
                     onOpenGif = { screen = Screen.GIF },
                     onOpenBatch = { screen = Screen.BATCH },
                     onOpenStudio = { screen = Screen.STUDIO },
-                    onOpenLogcat = { screen = Screen.LOGCAT }
+                    onOpenLogcat = { screen = Screen.LOGCAT },
+                    onOpenTheme = { screen = Screen.THEME }
                 )
             }
+        }
+        PushScreen(visible = screen == Screen.THEME, shown = themeShown) {
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val options = remember(systemDark) {
+                ThemePreference.entries.map { ThemeOption(it.name, themeLabel(it), styleFor(it, systemDark)) }
+            }
+            ThemeScreen(
+                options = options,
+                selectedKey = themePref.name,
+                onSelect = { onThemePrefChange(ThemePreference.valueOf(it)) },
+                onBack = { screen = Screen.HOME }
+            )
         }
         // Batch 106: tab Logcat aplikasi sendiri (+ izin dump via Shizuku). Berkas LogcatScreen.kt.
         PushScreen(visible = screen == Screen.LOGCAT, shown = logcatShown) {
@@ -1070,8 +1086,6 @@ private fun ToolTopBar(
  */
 @Composable
 private fun HomeScreen(
-    themePref: ThemePreference,
-    onThemePrefChange: (ThemePreference) -> Unit,
     update: State<UpdateUi>,
     onUpdateClick: () -> Unit,
     onOpenResizer: () -> Unit,
@@ -1079,10 +1093,10 @@ private fun HomeScreen(
     onOpenGif: () -> Unit,
     onOpenBatch: () -> Unit,
     onOpenStudio: () -> Unit,
-    onOpenLogcat: () -> Unit
+    onOpenLogcat: () -> Unit,
+    onOpenTheme: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var showThemeMenu by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.fillMaxSize().themeBackdrop(rememberThemeBackdrop()),
         containerColor = Color.Transparent
@@ -1115,27 +1129,8 @@ private fun HomeScreen(
                     UpdateActionIcon(update.value)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Box {
-                    HomeActionButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showThemeMenu = true }) {
-                        Icon(Icons.Filled.Palette, contentDescription = "Tema")
-                    }
-                    DropdownMenu(expanded = showThemeMenu, onDismissRequest = { showThemeMenu = false }) {
-                        ThemePreference.entries.forEach { choice ->
-                            DropdownMenuItem(
-                                text = { Text(themeLabel(choice)) },
-                                trailingIcon = if (choice == themePref) {
-                                    { Icon(Icons.Filled.CheckCircle, contentDescription = "Dipilih", tint = MaterialTheme.colorScheme.primary) }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showThemeMenu = false
-                                    onThemePrefChange(choice)
-                                }
-                            )
-                        }
-                    }
+                HomeActionButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenTheme() }) {
+                    Icon(Icons.Filled.Palette, contentDescription = "Tema")
                 }
             }
 

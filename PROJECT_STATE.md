@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 139**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 140**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 139]
+## [RESUME POINT — Batch 140]
+BUG SpotBugs run #79 (3) + FEAT panel Tema -> SELESAI di ZIP v140, NOT VERIFIED -> NEXT: push; cek laporan. GOTCHA: `ThemeScreen.kt` bisa memunculkan NP_PARAMETER `$composer` (pola Batch 65/84/138); saring HANYA setelah terbukti di laporan. Cek HP: 9 kartu pratinjau, ikon bar sistem tak berubah saat panel dibuka, log jank `evictions`.
+
+## Sebelumnya (Batch 139)
 FEAT update otomatis + pasang senyap (`SilentInstaller.kt`) -> SELESAI di ZIP v139, NOT VERIFIED di CI/HP -> NEXT: push, laporan 8/8; uji di HP butuh DUA rilis (pasang v139, lalu push berikutnya): izinkan "sumber tak dikenal", buka app di Beranda, tunggu unduh, tekan Home, buka lagi, cek versi. GOTCHA: target 34 memenuhi syarat senyap sampai Android 16; naikkan targetSdk bila Android baru meminta konfirmasi.
 
 ## Sebelumnya (Batch 138)

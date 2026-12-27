@@ -264,6 +264,8 @@ enum class AppThemeStyle { LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE
 fun VideoResizerTheme(
     style: AppThemeStyle = if (isSystemInDarkTheme()) AppThemeStyle.MIDNIGHT_BLUE_GLASS else AppThemeStyle.LIGHT,
     dynamicColor: Boolean = true,
+    // false = tema bersarang (pratinjau panel Tema): jangan menyentuh gaya bar sistem.
+    applySystemBars: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -319,7 +321,7 @@ fun VideoResizerTheme(
     // status bar transparan, ikon terang/gelap mengikuti TEMA APLIKASI (bukan tema sistem), scrim navigation bar hanya
     // untuk navigasi 3-tombol. `MainActivity.onCreate` sudah memanggil `enableEdgeToEdge()` sebelum frame pertama.
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    if (!view.isInEditMode && applySystemBars) {
         DisposableEffect(isDark) {
             (view.context as ComponentActivity).enableEdgeToEdge(
                 statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { isDark },

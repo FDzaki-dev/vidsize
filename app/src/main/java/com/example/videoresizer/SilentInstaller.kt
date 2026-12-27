@@ -6,14 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import java.io.File
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 /**
  * Batch 139: pemasangan diri sendiri lewat [PackageInstaller] tanpa dialog (Android 12+,
@@ -27,8 +24,9 @@ object SilentInstaller {
     private const val EXTRA_USER_INITIATED = "user_initiated"
     private const val TAG = "SilentInstaller"
 
-    // Lingkup tingkat-proses: penulisan sesi tak boleh batal hanya karena Activity dihentikan.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Utas latar tingkat-proses: penulisan sesi tak boleh batal hanya karena Activity dihentikan. Sengaja executor,
+    // bukan korutin (run #79: lambda suspend memicu temuan SpotBugs pada kode sintetis).
+    private val worker = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
     private val failureState = MutableStateFlow<String?>(null)
 
@@ -36,27 +34,28 @@ object SilentInstaller {
     val failure: StateFlow<String?> = failureState.asStateFlow()
 
     /** true setelah [install] pernah dipanggil di proses ini: pemasangan otomatis tak boleh menimpa/mengulang sesi itu. */
-    @Volatile
-    var hasAttempted: Boolean = false
-        private set
+    private val attempted = AtomicBoolean(false)
+    fun hasAttempted(): Boolean = attempted.get()
 
     /** Aman dipanggil berulang: panggilan saat sesi sebelumnya masih ditulis diabaikan. */
     fun install(context: Context, apk: File, userInitiated: Boolean) {
         if (!busy.compareAndSet(false, true)) return
-        hasAttempted = true
+        attempted.set(true)
         failureState.value = null
         val app = context.applicationContext
-        scope.launch {
-            try {
-                CrashLogger.nonFatal<Unit>(
-                    onFailure = { e ->
-                        CrashLogger.logCaught(app, TAG, e)
-                        failureState.value = e.message ?: "Gagal memasang update"
-                    }
-                ) { commit(app, apk, userInitiated) }
-            } finally {
-                busy.set(false)
-            }
+        worker.execute { runSession(app, apk, userInitiated) }
+    }
+
+    private fun runSession(context: Context, apk: File, userInitiated: Boolean) {
+        try {
+            CrashLogger.nonFatal<Unit>(
+                onFailure = { e ->
+                    CrashLogger.logCaught(context, TAG, e)
+                    failureState.value = e.message ?: "Gagal memasang update"
+                }
+            ) { commit(context, apk, userInitiated) }
+        } finally {
+            busy.set(false)
         }
     }
 

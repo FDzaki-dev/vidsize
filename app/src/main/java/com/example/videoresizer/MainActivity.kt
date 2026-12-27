@@ -21,6 +21,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -2410,14 +2412,11 @@ private fun ResizerScreen(
                     }
                 }
 
-                SettingsTabBar(
-                    tabs = ResizerSettingsTab.entries,
+                // Batch 148: bar tab dan isi tab bisa digeser kiri/kanan (ketuk tab tetap berlaku).
+                SwipeableTabs(
                     selected = selectedSettingsTab,
                     onSelect = { selectedSettingsTab = it }
-                )
-
-                // Batch 147: ganti tab seketika. Animasi pudar membuat dua isi bertumpuk (v145) atau area kosong sekejap (v146).
-                selectedSettingsTab.let { tab ->
+                ) { tab ->
                     when (tab) {
                         ResizerSettingsTab.PRESET -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4688,6 +4687,66 @@ private fun BatchTargetSizeDialog(
 // sengaja tidak menambah warna/komponen baru di luar yang sudah dipakai.
 // Tidak pakai API experimental Material3 apapun (bukan FilterChip/TopAppBar),
 // jadi tidak butuh @OptIn(ExperimentalMaterial3Api::class).
+/**
+ * Batch 148: bar tab + isi tab dengan gestur geser. Isi mengikuti jari; lepas melewati 56dp = pindah tab dan isi baru meluncur masuk
+ * (tanpa dua isi sekaligus, tanpa jeda kosong). Di tab paling ujung geseran ditahan. Geser vertikal tetap milik gulir halaman.
+ */
+@Composable
+private fun SwipeableTabs(
+    selected: ResizerSettingsTab,
+    onSelect: (ResizerSettingsTab) -> Unit,
+    content: @Composable (ResizerSettingsTab) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val tabs = ResizerSettingsTab.entries
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                var dragged = 0f
+                fun neighbour(): ResizerSettingsTab? = tabs.getOrNull(tabs.indexOf(latestSelected) + if (dragged < 0f) 1 else -1)
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onHorizontalDrag = { change, delta ->
+                        change.consume()
+                        dragged += delta
+                        val shown = if (neighbour() == null) dragged * 0.2f else dragged
+                        scope.launch { offset.snapTo(shown) }
+                    },
+                    onDragEnd = {
+                        val target = neighbour()?.takeIf { kotlin.math.abs(dragged) >= 56.dp.toPx() }
+                        val enterFrom = if (dragged < 0f) size.width * 0.25f else -size.width * 0.25f
+                        scope.launch {
+                            if (target != null) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                offset.snapTo(enterFrom)
+                                latestOnSelect(target)
+                            }
+                            offset.animateTo(0f, tween(220))
+                        }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f, tween(220)) } }
+                )
+            },
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SettingsTabBar(tabs = tabs, selected = selected, onSelect = onSelect)
+        // Tinggi minimal: ruang kosong di bawah tab yang pendek tetap bisa digeser.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 240.dp)
+                .graphicsLayer { translationX = offset.value }
+        ) {
+            content(selected)
+        }
+    }
+}
+
 @Composable
 private fun SettingsTabBar(
     tabs: List<ResizerSettingsTab>,
@@ -4792,6 +4851,8 @@ private fun StudioScreen(
     // the (very brief) empty-state flash is a fair trade for never
     // blocking a frame on disk I/O.
     var entries by remember { mutableStateOf<List<VideoHistoryEntry>>(emptyList()) }
+    // Batch 148: keadaan kosong baru tampil setelah muat pertama selesai (tak berkedip sebelum daftar muncul).
+    var hasLoaded by remember { mutableStateOf(false) }
 
     // Sweep-select (Batch 41): long-press any card to enter multi-select
     // mode, tap more cards to add/remove, then bulk-delete via the top
@@ -4823,6 +4884,7 @@ private fun StudioScreen(
             VideoHistoryStore.getAll(context)
         }
         if (loaded != entries) entries = loaded
+        hasLoaded = true
         // Entri terpilih yang baru dibuang tak boleh tersisa di pilihan (jumlah/aksi massal memakai selectedIds).
         val liveIds = HashSet<String>()
         for (entry in loaded) liveIds.add(entry.id)
@@ -4989,15 +5051,23 @@ private fun StudioScreen(
         containerColor = Color.Transparent
     ) { padding ->
         if (entries.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier.padding(padding).fillMaxSize().padding(24.dp),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
             ) {
-                Text(
-                    "Belum ada video yang diproses. Hasil resize akan muncul di sini.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                if (hasLoaded) {
+                    val accent = MaterialTheme.colorScheme.primary
+                    Viewfinder(color = accent, modifier = Modifier.size(width = 200.dp, height = 140.dp)) {
+                        Box(Modifier.size(48.dp).drawBehind { drawHistorySignature(accent) })
+                    }
+                    Text(
+                        "Belum ada video yang diproses. Hasil resize akan muncul di sini.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -5006,6 +5076,7 @@ private fun StudioScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "header", contentType = "header") { SectionRule("${entries.size} HASIL TERSIMPAN") }
                 // Batch 103: contentType seragam (kartu kini setinggi sama) -> Compose memakai ulang node kartu antar-entri saat menggulir.
                 items(entries, key = { it.id }, contentType = { "entry" }) { entry ->
                     StudioEntryCard(
@@ -5302,14 +5373,14 @@ private fun StudioEntryCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             labels.title,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
                             labels.subtitle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodySmall
                         )
                         Text(
                             labels.detail,
@@ -5320,8 +5391,10 @@ private fun StudioEntryCard(
                 }
 
                 // Batch 103: baris aksi selebar kartu, 4 slot sama lebar (Buka, Bagikan, Edit ulang, Lainnya). Dulu terpotong + opsi minim.
+                // Batch 148: garis rambut memisahkan informasi dari aksi.
+                Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     HistoryAction(

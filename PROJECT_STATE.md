@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 147**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 148**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 147]
+## [RESUME POINT — Batch 148]
+FEAT geser tab Resizer (bar + isi) + tahap 3 UI Riwayat (permintaan user 27 Des 2026) -> SELESAI di ZIP v148, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek geser kiri/kanan (termasuk tab ujung, gulir vertikal, kolom Caption) + Riwayat kosong/berisi/mode pilih; lalu T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. GOTCHA: `SwipeableTabs` = satu-satunya pemilik gestur geser tab.
+
+## Sebelumnya (Batch 147)
 BUG area kosong saat ganti tab + durasi potong membungkus (rekaman user 27 Des 2026, v146) -> SELESAI di ZIP v147, NOT VERIFIED -> NEXT: push; cek di HP; lalu T3 Riwayat, T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. v146 jalan di HP (rekaman: tab terlihat di layar pertama, video 720x1624). GOTCHA: isi tab Resizer sengaja tanpa animasi.
 
 ## Sebelumnya (Batch 146)

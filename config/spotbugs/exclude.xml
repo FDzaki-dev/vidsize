@@ -193,4 +193,9 @@
     <Class name="com.example.videoresizer.ui.theme.OrnamentsKt"/>
     <Method name="drawHeroArt"/>
   </Match>
+  <!-- Batch 144 (run #83): Signature.kt 37 (parameter modifier berdefault) dan 67 (parameter $composer) pada signature composable, pola sama dgn Batch 65/84/138/141. -->
+  <Match>
+    <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
+    <Source name="Signature.kt"/>
+  </Match>
 </FindBugsFilter>

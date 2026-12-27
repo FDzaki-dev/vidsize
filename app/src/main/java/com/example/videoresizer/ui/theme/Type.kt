@@ -17,15 +17,15 @@ val Typography = Typography(
 )
 
 /**
- * Synthwave Noir: judul sans geometris berjarak lebar (+0,14em), data/kontrol `Monospace`. Keluarga generik bawaan (tanpa berkas
+ * Synthwave Noir: judul besar sans geometris berjarak lebar (+0,14em; judul kartu/baris dirapatkan), data/kontrol `Monospace`. Keluarga generik bawaan (tanpa berkas
  * font Inter/JetBrains Mono). Ukuran `headline*`/`titleSmall` WAJIB eksplisit (tanpa `fontSize` jatuh ke 14sp).
  */
 val SynthwaveTypography = Typography(
     headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = 0.14.em),
     headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = 0.14.em),
     titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = 0.14.em),
-    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = 0.14.em),
-    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 0.14.em),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = 0.04.em),
+    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, letterSpacing = 0.02.em),
     bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp),
     bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp),
     labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, fontFamily = FontFamily.Monospace),

@@ -1187,6 +1187,8 @@ private fun HomeHiddenGems(onOpenGif: () -> Unit, onOpenBatch: () -> Unit, onOpe
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
+            // Dasar nyaris opak supaya ornamen latar tak menembus teks.
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
             .border(BorderStroke(1.dp, muted.copy(alpha = 0.18f)), shape)
     ) {
         Row(

@@ -198,7 +198,7 @@ private fun DrawScope.glassBackdrop() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Synthwave Noir: kisi horizon terukir (garis gelap + bibir rim) dan cakram surya terbelah. Statis, ikut di-bake.
+// Synthwave Noir: kisi horizon terukir (garis gelap + bibir rim). Cakram surya hanya di kartu utama. Statis, ikut di-bake.
 private fun DrawScope.synthwaveBackdrop() {
     val w = size.width
     val h = size.height
@@ -215,16 +215,14 @@ private fun DrawScope.synthwaveBackdrop() {
         engravedLine(Offset(gx, 0f), Offset(gx, horizon), 0.22f)
         gx += 40f * u
     }
-    val radius = w * 0.22f
-    slicedDisc(Offset(w * 0.70f, horizon - radius * 0.95f), radius, SynthwaveAccent.copy(alpha = 0.42f))
     drawRect(SynthwaveRecessed.copy(alpha = 0.70f), Offset(0f, horizon), Size(w, h - horizon))
     for (i in 1..9) {
         val t = i / 9f
         val y = horizon + (h - horizon) * t * t
-        engravedLine(Offset(0f, y), Offset(w, y), 0.60f)
+        engravedLine(Offset(0f, y), Offset(w, y), 0.35f)
     }
     for (j in -12..12) {
-        engravedLine(Offset(w / 2f + j * w * 0.035f, horizon), Offset(w / 2f + j * w * 0.22f, h), 0.60f)
+        engravedLine(Offset(w / 2f + j * w * 0.035f, horizon), Offset(w / 2f + j * w * 0.22f, h), 0.35f)
     }
     drawLine(SynthwaveAccentHi.copy(alpha = 0.45f), Offset(0f, horizon), Offset(w, horizon), 1.5f * u)
 }
@@ -822,8 +820,8 @@ internal fun DrawScope.drawCardOrnament(style: AppThemeStyle, accent: Color, r: 
                 drawCircle(Color.White.copy(alpha = 0.20f), 3.5f * u, Offset(w - 40f * u, 12f * u))
             }
             AppThemeStyle.MIDNIGHT_NEON -> {
-                slicedDisc(Offset(w - 24f * u, 22f * u), 11f * u, SynthwaveAccent.copy(alpha = 0.70f))
-                drawLine(SynthwaveAccent, Offset(8f * u, h - 1.5f * u), Offset(minOf(w * 0.30f, 72f * u), h - 1.5f * u), 2f * u)
+                // Penanda tipis di tepi atas saja: sudut kanan-atas dan bawah milik isi kartu.
+                drawLine(SynthwaveAccent, Offset(16f * u, 1.5f * u), Offset(minOf(w * 0.40f, 64f * u), 1.5f * u), 3f * u)
             }
             AppThemeStyle.WARM_PAPER -> {
                 drawRoundRect(
@@ -916,17 +914,8 @@ fun DrawScope.drawHeroArt(style: AppThemeStyle) {
             sparkle(Offset(w * 0.92f, h * 0.60f), 6f * u, c.copy(alpha = 0.45f))
         }
         AppThemeStyle.MIDNIGHT_NEON -> {
-            // Hero = blok aksen: cakram terbelah + kisi horizon plum, garis kunci orkid di tepi.
-            slicedDisc(Offset(w - 62f * u, 62f * u), 42f * u, SynthwaveAccentLo)
-            val horizon = h * 0.72f
-            for (i in 1..4) {
-                val t = i / 4f
-                val y = horizon + (h - horizon) * t * t
-                drawLine(SynthwaveAccentLo, Offset(w * 0.55f, y), Offset(w, y), u)
-            }
-            for (j in -3..3) {
-                drawLine(SynthwaveAccentLo, Offset(w * 0.78f + j * 14f * u, horizon), Offset(w * 0.78f + j * 34f * u, h), u)
-            }
+            // Hero = blok aksen: satu cakram terbelah di kanan-atas + garis kunci orkid. Tanpa kisi (dulu menabrak baris aksi).
+            slicedDisc(Offset(w - 56f * u, 62f * u), 36f * u, SynthwaveAccentLo)
             drawRoundRect(
                 SynthwaveAccentHi, Offset(u, u), Size(w - 2f * u, h - 2f * u),
                 CornerRadius(2f * u), style = Stroke(width = u)

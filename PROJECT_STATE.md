@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 143**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 144**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 143]
+## [RESUME POINT — Batch 144]
+BUG tabrakan visual Beranda (screenshot user 27 Des 2026, Synthwave Noir) + SpotBugs run #83 (2) -> SELESAI di ZIP v144, NOT VERIFIED -> NEXT: push; cek Beranda di HP dan laporan 8/8, lalu tahap 2 (editor Resizer). Run #83: lintDebug NOT VERIFIED karena Maven Central HTTP 429 (infrastruktur, jalankan ulang workflow "Laporan"); assembleDebug, tes, detekt, ArchUnit LULUS. GOTCHA: sudut kanan-atas dan tepi bawah kartu dipakai isi -> ornamen kartu jangan ditaruh di sana.
+
+## Sebelumnya (Batch 143)
 FEAT refactor UI premium BERTAHAP (permintaan user 27 Des 2026: tidak generik, ultra premium) -> tahap 1 Beranda SELESAI di ZIP v143, NOT VERIFIED -> NEXT: push; cek laporan + Beranda di HP (semua tema, font besar). Sisa: T2 editor Resizer (dok + tab), T3 Riwayat, T4 GIF/Kompres/Batch + dialog/pemilih video, T5 miniatur panel Tema (masih meniru Beranda lama). GOTCHA: motif khas ada di `ui/theme/Signature.kt` (statis, tanpa blur); pakai ulang, jangan buat gaya baru per layar.
 
 ## Sebelumnya (Batch 142)

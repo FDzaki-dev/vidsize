@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 144: rapikan Beranda dari tangkapan layar + temuan run #83
+
+- Synthwave Noir: cakram hanya di kartu utama (dulu menabrak motif kartu alat); kisi tak lagi melintasi baris aksi; latar diredam.
+- Jarak huruf judul kartu/baris dirapatkan ("Kompres Video" tak perlu dikecilkan); blok permata diberi dasar.
+- 2 temuan SpotBugs `Signature.kt` disaring. 3 berkas kode karena tabrakan tersebar di ornamen, huruf, dan layar.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 143: refactor UI premium tahap 1 (Beranda) + temuan run #82
 
 - Header bergaya editorial; kartu utama memakai deret bingkai rasio dan baris aksi bergaris rambut.
@@ -144,13 +151,3 @@ User (2 Des 2026, setelah v129; rekaman layar + log jank): "kenapa tab riwayat m
 **Log jank terlampir:** tab STUDIO hanya 1 frame (12,4 md vs tenggat 11,6; gpu 4,3 md), bukan penyebab keluhan. Tab GIF 53/53 frame melewati tenggat (dicatat di PROJECT_STATE Risiko butir 10; tak diubah).
 
 **Verifikasi:** `VideoHistoryStore.kt` dikompilasi penuh terhadap stub Android (kotlinc 0 galat) + 11 pemeriksaan perilaku lulus dgn ContentResolver palsu (baris hilang -> dibuang, FileNotFound -> dibuang, provider null/IAE/SecurityException/skema `file:` -> dipertahankan, tanpa `publicUri` -> dipertahankan, berkas privat entri terbuang terhapus, PFD ditutup, prune kedua idempoten, `add`/`remove`/`deleteWithFiles` tetap benar); detekt 0 (2 berkas, konfigurasi proyek); `MainActivity.kt` kotlinc parse 0 galat sintaks (galat tanpa-classpath 3446 -> 3459, semuanya `unresolved reference`/inferensi dari kode baru); kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, perilaku di HP dgn MediaStore nyata.
-
-## Batch 129: pratinjau diparkir di awal potongan setelah handle akhir dilepas
-
-User (setelah v128, menjawab tawaran opsi): "ya, ganggu banget itumah" — sisa delay Play pertama setelah handle akhir dilepas.
-
-**Akar masalah (dari kode):** handle akhir dilepas -> pratinjau diparkir di frame akhir (end-150 md) -> Play harus loncat ke awal lewat seek EXACT (bilas codec + decode ulang dari keyframe).
-
-**Perubahan (1 berkas kode, `MainActivity.kt`, `VideoEditorPreview`, 1 baris):** `onDragEnd` handle akhir kini memarkir pratinjau di awal potongan (seek EXACT selagi jeda), sama seperti handle awal; Play selalu instan. Konsekuensi disengaja: frame akhir terlihat selama menggeser handle akhir (keyframe terdekat), bukan lagi sebagai frame tepat setelah dilepas.
-
-**Verifikasi:** kotlinc parse 0 galat sintaks (jumlah galat tanpa-classpath sama dgn v128: 3446); detekt 0; kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, hilangnya semua delay Play di HP.

@@ -2282,8 +2282,8 @@ private fun ResizerScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(resizerScrollState)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (selectedUri == null) {
                 VideoPickerCard(
@@ -2421,7 +2421,8 @@ private fun ResizerScreen(
                 androidx.compose.animation.AnimatedContent(
                     targetState = selectedSettingsTab,
                     transitionSpec = {
-                        fadeIn(animationSpec = tween(220)).togetherWith(fadeOut(animationSpec = tween(140)))
+                        // Batch 146: isi lama padam dulu, baru isi baru muncul (dulu dua isi tampak bertumpuk).
+                        fadeIn(animationSpec = tween(160, delayMillis = 90)).togetherWith(fadeOut(animationSpec = tween(90)))
                     },
                     label = "ResizerSettingsTabContent"
                 ) { tab ->
@@ -3564,6 +3565,9 @@ private fun BatchScreen(onBack: () -> Unit) {
 }
 
 
+/** Batch 146: porsi tinggi layar maksimal untuk kotak pratinjau editor. */
+private const val PREVIEW_HEIGHT_FRACTION = 0.26f
+
 /**
  * Unified video editor preview: the ExoPlayer preview, the filmstrip, the
  * trim range handles, and a live playhead all live in one component so the
@@ -3743,17 +3747,22 @@ private fun VideoEditorPreview(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Batch 99: tinggi kotak pratinjau mengikuti rasio video ASLI (tanpa pita hitam), dibatasi 160..380dp.
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // Batch 146: tinggi maksimal mengikuti tinggi layar (26%, 160..300dp) supaya deret tab terlihat tanpa menggulir; lebar kotak
+            // mengikuti rasio video ASLI (tanpa pita hitam).
+            val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+            val maxPlayerHeight = (screenHeightDp * PREVIEW_HEIGHT_FRACTION).dp.coerceIn(160.dp, 300.dp)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val videoAspectRatio = remember(sourceWidth, sourceHeight) {
                     if (sourceWidth > 0 && sourceHeight > 0) sourceWidth.toFloat() / sourceHeight.toFloat() else 16f / 9f
                 }
-                val playerHeight = remember(maxWidth, videoAspectRatio) { (maxWidth / videoAspectRatio).coerceIn(160.dp, 380.dp) }
+                val playerHeight = (maxWidth / videoAspectRatio).coerceIn(160.dp, maxPlayerHeight)
+                // Lantai 112dp: tombol play + layar penuh tetap muat pada video yang sangat tinggi.
+                val playerWidth = (playerHeight * videoAspectRatio).coerceAtLeast(112.dp).coerceAtMost(maxWidth)
 
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .width(playerWidth)
                         .height(playerHeight)
                         .clickable(
                             indication = null,
@@ -3828,14 +3837,6 @@ private fun VideoEditorPreview(
 
             // Batch 117: slot opsional di antara pratinjau dan baris waktu (Video ke GIF menaruh chip FPS di sini seperti pembanding).
             belowPreview?.invoke()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(formatSeconds(0), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                Text(formatSeconds(durationMs), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            }
 
             // Unified trim control: the filmstrip IS the scrubber. A purple
             // frame sits directly on top of the thumbnail row, its left/right
@@ -4023,16 +4024,19 @@ private fun VideoEditorPreview(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val details = buildList {
-                    if (sourceWidth > 0 && sourceHeight > 0) add("${sourceWidth}×${sourceHeight}")
-                    add("Potong: ${formatSeconds(startMs)} — ${formatSeconds(endMs)} (${formatSeconds(endMs - startMs)})")
+                Column(modifier = Modifier.weight(1f)) {
+                    val total = formatSeconds(durationMs)
+                    Text(
+                        if (sourceWidth > 0 && sourceHeight > 0) "${sourceWidth}×${sourceHeight} • $total" else total,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Potong ${formatSeconds(startMs)} — ${formatSeconds(endMs)} (${formatSeconds(endMs - startMs)})",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
-                Text(
-                    details.joinToString(" • "),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f)
-                )
                 TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPickDifferent() }) {
                     Text("Ganti video", maxLines = 1, softWrap = false)
                 }

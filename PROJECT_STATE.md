@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 145**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 146**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 145]
+## [RESUME POINT — Batch 146]
+BUG tata letak Resizer (rekaman user 27 Des 2026, v145: tab tertutup dok, baris info 3 baris, isi tab bertumpuk saat pindah) -> SELESAI di ZIP v146, NOT VERIFIED (tanpa kompilasi) -> NEXT: push; cek laporan; di HP cek Resizer/GIF/Kompres (video 1:1, 16:9, 9:16, font besar), lalu T3 Riwayat, T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. GOTCHA: tinggi pratinjau = `PREVIEW_HEIGHT_FRACTION` x tinggi layar (160..300dp), berlaku untuk ketiga editor.
+
+## Sebelumnya (Batch 145)
 FEAT UI premium tahap 2 (editor Resizer) -> SELESAI di ZIP v145, NOT VERIFIED -> NEXT: push; cek di HP layar Resizer (kosong, setelah pilih video, 5 tab, dok, font besar) + Ekspor Batch; lalu T3 Riwayat, T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. Beranda v144 terkonfirmasi rapi lewat screenshot user (27 Des 2026, Synthwave Noir; tema lain NOT VERIFIED).
 
 ## Sebelumnya (Batch 144)

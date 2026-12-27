@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 146: tata letak editor Resizer
+
+- Pratinjau maksimal 26% tinggi layar dan selebar rasio video, supaya tab langsung terlihat (juga di GIF dan Kompres).
+- Baris waktu ganda dihapus; info video jadi dua baris; jarak halaman Resizer dirapatkan.
+- Pindah tab tak lagi menampilkan dua isi bertumpuk.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 145: refactor UI premium tahap 2 (editor Resizer)
 
 - Keadaan kosong "Pilih video" = bingkai bidik (dipakai Resize, GIF, Kompres).
@@ -127,18 +134,3 @@ User (2 Des 2026, setelah v131; tangkapan layar Resize/Edit Video + log jank): "
 **Verifikasi:** detekt 0 (5 berkas, konfigurasi proyek); kotlinc parse 0 galat sintaks (galat tanpa-classpath `MainActivity.kt` 3551 -> 3561, berkas tema 1390 -> 1484, semuanya `unresolved reference`/inferensi); kurung seimbang; kontras palet dihitung; geometri pinus/berkas sinar/hero dicek lewat porting PIL (bukan render Compose). **NOT VERIFIED:** kompilasi Gradle/Compose, lintDebug, SpotBugs, tampilan di HP.
 
 **Log jank terlampir (2 frame):** MAIN total 20,5 md (gpu 15,6), HOME total 60,7 md (layout 21,3; frame pertama); `Bake` 46.086.820 dari 48 MB (evictions 7, directDraws 652). Tidak diubah (di luar permintaan).
-
-## Batch 131: "Edit ulang" Riwayat punya banyak opsi (Resize, Kompres, Video ke GIF), hasil selalu berkas baru
-
-User (2 Des 2026, setelah v130): "tambahkan opsi lain untuk edit ulang. jangan cuman bisa resize doang!! (hasil edit ulang tidak boleh menimpa berkas asli sebelumnya)".
-
-**Akar masalah (dari kode):** tombol "Edit ulang" di kartu Riwayat langsung membuka Resizer (atau Video ke GIF untuk entri GIF) dgn video sumber asli. Kompres dan Video ke GIF tak bisa diturunkan dari hasil, entri `COMPRESS` jatuh ke Resizer dgn pengaturan hampir bawaan, dan hasil tak bisa dijadikan sumber edit berikutnya.
-
-**Perubahan (1 berkas kode, `MainActivity.kt`):**
-- `ReeditSheet` (lembar bawah, pola sama dgn panel Simpan GIF): "Edit ulang" kini membuka daftar pilihan per jenis entri (`ReeditAction.forKind`). VIDEO: Resize ulang (pengaturan sama), Edit hasil ini, Kompres hasil ini, Jadikan GIF dari hasil ini, Kompres video sumber, Jadikan GIF dari video sumber. COMPRESS: Kompres video sumber, Edit hasil ini, Jadikan GIF dari hasil ini, Resize video sumber, Jadikan GIF dari video sumber. GIF: Atur ulang GIF, Resize video sumber, Kompres video sumber. Entri `GIF_COMPRESS` lama tetap memakai jalur lama (jatuh ke `onEditFailed`).
-- `CompressorScreen` menerima `CompressPrefill` (sumber + potongan, meniru `GifPrefill`); `GifPrefill` fps/lebar kini nullable (null = bawaan layar); fungsi `prefillTrimRange` (`trimEndMs <= trimStartMs` = seluruh video) dipakai Resizer/Kompres/GIF; `freshResizePrefill` membuka Resizer dgn semua pengaturan bawaan.
-- `StudioScreen`: `onEditAgain(entry, action, uri)`; sumber diprobe (`isVideoPlayable`, Dispatchers.IO) SEBELUM layar tujuan dibuka. Hasil entri dicari lewat `resolveHistoryResultUri` (salinan Galeri dulu, lalu berkas privat). Hasil hilang -> toast dan tetap di Riwayat; video sumber hilang -> alur lama (`onEditFailed`).
-
-**Tidak menimpa berkas lama (permintaan user):** tiap pilihan hanya membuka layar tujuan dgn sumber terisi. Ekspor berikutnya tetap memakai nama UUID baru (`resized_/compressed_/gif_<uuid>` di cache), baris MediaStore baru, dan entri Riwayat baru; berkas hasil/sumber sebelumnya hanya dibaca. Lembar menampilkan catatan itu.
-
-**Verifikasi:** detekt 0 (`MainActivity.kt`, konfigurasi proyek); kotlinc parse 0 galat sintaks (galat tanpa-classpath 3459 -> 3551, semuanya `unresolved reference`/inferensi dari kode baru; pola sama dgn Batch 130); kurung seimbang; harness logika `ReeditAction.forKind` + `prefillTrimRange` lulus (10 pemeriksaan). NOT VERIFIED: kompilasi Gradle/Compose, lintDebug, SpotBugs, perilaku di HP.

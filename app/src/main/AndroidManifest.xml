@@ -21,6 +21,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Batch 139: update diri sendiri tanpa dialog (SilentInstaller.kt, Android 12+). -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!--
          Foreground-service protection for long video exports (see
          ExportForegroundService.kt). Without FOREGROUND_SERVICE +
@@ -111,6 +114,10 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <receiver
+            android:name=".InstallStatusReceiver"
+            android:exported="false" />
 
         <service
             android:name=".ExportForegroundService"

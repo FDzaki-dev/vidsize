@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 139: update otomatis + pemasangan senyap
+
+- Saat app dibuka: cek rilis dan unduh otomatis.
+- `SilentInstaller.kt` (baru): `PackageInstaller` tanpa dialog; dipasang saat app ditinggalkan dari Beranda, atau lewat tombol. Ditunda selama ekspor.
+- Cadangan: pemasang sistem lama bila sesi senyap gagal.
+- 5 berkas kode (+1 tes arsitektur): perubahan kontrak (izin + receiver baru). NOT VERIFIED di CI/HP.
+
 ## Batch 138: temuan analisis dibereskan + laporan lebih rinci
 
 - Cast Riwayat (`VideoHistoryStore.kt`, `MainActivity.kt`) diganti loop/`intersect`; perilaku sama.
@@ -165,11 +172,3 @@ Rekaman layar user (v123/v124): klip 429 frame 540x540 Tinggi, Target 14 MB -> p
 Keputusan: aturan "jangan menurunkan resolusi otomatis" (Batch 117) dilonggarkan hanya di mode Target ukuran dengan centang eksplisit yang bisa dimatikan; FPS tidak pernah diubah otomatis.
 
 **Verifikasi:** kotlinc 0 galat; 32 tes lulus; detekt 0 (4 berkas); kurung `MainActivity.kt` seimbang; skala ukuran vs lebar terukur ~lebar^1,84; simulasi dari angka user: 14 MB tercapai ~13,7 MB di lebar ~421. NOT VERIFIED: Gradle/Compose, SpotBugs, hasil nyata di HP.
-
-## Batch 124: ekspor mode Target ukuran lebih cepat (histogram dipakai ulang)
-
-User: "buruan". Pass decode sampel palet diulang di tiap percobaan padahal histogramnya sama.
-
-**Perubahan (2 berkas kode):** `GifExporter.kt`: `Session.histogramCache` dipakai ulang antar percobaan (`forPass` menyalin, hasil disalin balik); hasil encoding tidak berubah. `GifEncoderTest.kt`: tes `buildPalette` tak mengubah histogram (urutan ukuran palet berganti) -> 16 tes.
-
-**Verifikasi:** kotlinc 0 galat; 31 tes lulus; detekt 0 (2 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, waktu ekspor di HP.

@@ -109,8 +109,14 @@ class ExportForegroundService : Service() {
         private const val NOTIFICATION_ID = 4201
         private const val TAG = "VidsizeExportService"
 
+        /** Batch 139: true selama ekspor berjalan; dipakai untuk menunda pemasangan update (yang menutup proses). */
+        @Volatile
+        var isExporting: Boolean = false
+            private set
+
         /** Starts the service; safe to call even if it's already running. */
         fun start(context: Context) {
+            isExporting = true
             val intent = Intent(context, ExportForegroundService::class.java)
             ContextCompat.startForegroundService(context, intent)
         }
@@ -135,6 +141,7 @@ class ExportForegroundService : Service() {
 
         /** Stops the service and clears its notification. Safe to call even if it isn't running. */
         fun stop(context: Context) {
+            isExporting = false
             context.stopService(Intent(context, ExportForegroundService::class.java))
         }
 

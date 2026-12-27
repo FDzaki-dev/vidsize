@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 138**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 139**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 138]
+## [RESUME POINT — Batch 139]
+FEAT update otomatis + pasang senyap (`SilentInstaller.kt`) -> SELESAI di ZIP v139, NOT VERIFIED di CI/HP -> NEXT: push, laporan 8/8; uji di HP butuh DUA rilis (pasang v139, lalu push berikutnya): izinkan "sumber tak dikenal", buka app di Beranda, tunggu unduh, tekan Home, buka lagi, cek versi. GOTCHA: target 34 memenuhi syarat senyap sampai Android 16; naikkan targetSdk bila Android baru meminta konfirmasi.
+
+## Sebelumnya (Batch 138)
 BUG temuan run #77 (SpotBugs 4, detektDebug 36) + FEAT rincian panel -> SELESAI di ZIP v138, NOT VERIFIED di CI -> NEXT: push; laporan harus 8/8. `InjectDispatcher` dimatikan (alasan di `detekt.yml`). Cek HP: Riwayat memangkas entri terhapus + pilihan massal.
 
 ## [BREADCRUMBS]
@@ -69,7 +72,7 @@ Permintaan user (2 Des 2026, setelah v133; berkas `logcat_20261202_082623_*.txt`
 9. Pratinjau HITAM di kartu hasil GIF (tangkapan layar user 2 Des 2026: kotak pratinjau hitam + tombol play, filmstrip normal). Penyebab BELUM terbukti; hipotesis: Surface `PlayerView` dibuat ulang setelah kembali dari Galeri/Bagikan dan frame jeda tak digambar ulang. Tidak diubah di Batch 127 (di luar permintaan); bila Play dari v127 tetap menampilkan hitam, minta langkah yang memunculkannya.
 10. Jank tab GIF (log `jank_*` 2 Des 2026 06:37, build v129, 120 Hz, tenggat 11,6 md): 53 dari 53 frame tab GIF melewati tenggat (total median 20,1 md, maks 35,9; `gpu` median 10,0 md hampir konstan; `cmd` 3-12 md), tab HOME 5/5 lewat (maks 49,3 md; frame pertama), tab STUDIO hanya 1 frame (12,4 md; gpu 4,3 md). Penyebab BELUM dianalisis (dugaan: pratinjau video + efek kedalaman di layar GIF); di luar permintaan; tidak diubah.
 
-**Backlog UI/arsitektur (butuh arahan user; tidak dikerjakan):** tiru lanjutan aplikasi pembanding "GIF Maker" (video 30 Nov 2026: editor pasca-proses Trim/Kelola/Kecepatan/Teks dgn penghitung bingkai n/N, keluaran MP4, pemutar GIF dalam app, Foto->GIF, Layar Rekam; arsitektur streaming v115 tak menahan semua frame sehingga editor frame = keputusan arsitektur user); gaya neumorfik untuk `VideoPickerScreen`, dialog, `OutlinedTextField`, header Riwayat dan satu `material3.Slider` tersisa di `MainActivity.kt`; dok CTA tetap untuk GIF/Kompres; animasi masuk Beranda; strip "Terakhir diekspor"; splash Android 12 (belum ada `windowSplashScreenBackground` di resource); cek update otomatis saat start; unduhan update di WorkManager/foreground service (dependensi WorkManager tidak ada); `rememberSaveable` untuk Batch/GIF/Kompres/Studio; `Saver` `trimRange`; aksi aksesibilitas `TrimHandle`; label konteks progress. WorkManager bentrok dgn MICRO_POLISH_GUIDE ("DILARANG refactor arsitektur") -> hanya atas arahan eksplisit.
+**Backlog UI/arsitektur (butuh arahan user; tidak dikerjakan):** tiru lanjutan aplikasi pembanding "GIF Maker" (video 30 Nov 2026: editor pasca-proses Trim/Kelola/Kecepatan/Teks dgn penghitung bingkai n/N, keluaran MP4, pemutar GIF dalam app, Foto->GIF, Layar Rekam; arsitektur streaming v115 tak menahan semua frame sehingga editor frame = keputusan arsitektur user); gaya neumorfik untuk `VideoPickerScreen`, dialog, `OutlinedTextField`, header Riwayat dan satu `material3.Slider` tersisa di `MainActivity.kt`; dok CTA tetap untuk GIF/Kompres; animasi masuk Beranda; strip "Terakhir diekspor"; splash Android 12 (belum ada `windowSplashScreenBackground` di resource); unduhan update di WorkManager/foreground service (dependensi WorkManager tidak ada); `rememberSaveable` untuk Batch/GIF/Kompres/Studio; `Saver` `trimRange`; aksi aksesibilitas `TrimHandle`; label konteks progress. WorkManager bentrok dgn MICRO_POLISH_GUIDE ("DILARANG refactor arsitektur") -> hanya atas arahan eksplisit.
 
 ## Standing rules (permanen — berlaku di setiap sesi tanpa kecuali)
 - **Pipeline CI (Batch 136).** `build.yml` (`APK`, satu-satunya jalur rilis; nama file jangan diubah) dan `android-artifact.yml` (`Laporan`, non-blocking, matrix `tes|spotbugs|statis|lint|build`). Artifact resmi tunggal `VS_report_batch-<B>_run-<N>` berisi `laporan-untuk-claude.txt` (7 hari); `lf-part-*` sementara. Cache ditulis hanya saat dispatch/schedule. Alat gagal = `NOT VERIFIED`. `classpath.init.gradle.kts` dari blueprint tidak dibuat (belum ada kebutuhan).

@@ -195,7 +195,7 @@ class ArchitectureTest {
         /** Semua berkas non-UI: mesin ekspor, penyimpanan, updater, servis, crash logger. */
         val ENGINE_FILES = setOf(
             "AppUpdater.kt", "CrashLogger.kt", "ExportForegroundService.kt", "FilmstripExtractor.kt",
-            "GifEncoder.kt", "GifExporter.kt", "LogcatSource.kt", "PublicMovieExporter.kt", "SocialPreset.kt",
+            "GifEncoder.kt", "GifExporter.kt", "LogcatSource.kt", "PublicMovieExporter.kt", "SilentInstaller.kt", "SocialPreset.kt",
             "VideoFrameDecoder.kt", "VideoHistoryStore.kt", "VideoResizer.kt", "VideoResizerApp.kt",
         )
 
@@ -208,13 +208,14 @@ class ArchitectureTest {
         /** Berkas mesin yang memanggil `CrashLogger.logCaught` (Batch 70; `AppUpdater.kt` ditambah Batch 72) — dikecualikan dari "mandiri" HANYA untuk [LOGGER_FILE]. */
         val LOGGER_CLIENT_FILES = setOf(
             "VideoResizer.kt", "PublicMovieExporter.kt", "ExportForegroundService.kt", "AppUpdater.kt",
+            "SilentInstaller.kt",
         )
 
         /** Berkas yang SAAT INI tidak bergantung ke berkas proyek lain mana pun, kecuali logger daun (Batch 59/70, dari kode sumber). */
         val STANDALONE_FILES = listOf(
             "VideoResizer.kt", "VideoPickerScreen.kt", "AppUpdater.kt", "CrashLogger.kt",
             "ExportForegroundService.kt", "FilmstripExtractor.kt", "GifEncoder.kt", "LogcatSource.kt", "PublicMovieExporter.kt",
-            "VideoFrameDecoder.kt",
+            "VideoFrameDecoder.kt", "SilentInstaller.kt",
         )
     }
 }

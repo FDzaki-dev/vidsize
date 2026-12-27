@@ -110,6 +110,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -686,11 +687,19 @@ private fun VideoResizerApp(
                 updateUi.value = UpdateUi.Failed(e.message ?: "Gagal membuka pemasang", info)
             }
         ) {
-            if (AppUpdater.canInstall(context)) AppUpdater.install(context, apk) else AppUpdater.requestInstallPermission(context)
+            when {
+                !AppUpdater.canInstall(context) -> AppUpdater.requestInstallPermission(context)
+                // Sesi senyap pernah gagal di proses ini -> jalur pemasang sistem lama sebagai cadangan.
+                SilentInstaller.failure.value != null -> AppUpdater.install(context, apk)
+                else -> SilentInstaller.install(context, apk, userInitiated = true)
+            }
         }
     }
 
-    fun startDownload(info: AppUpdater.UpdateInfo) {
+    // Pemasangan menutup proses: hanya boleh saat di Beranda dan tak ada ekspor.
+    fun safeToInstall(): Boolean = screen == Screen.HOME && !ExportForegroundService.isExporting
+
+    fun startDownload(info: AppUpdater.UpdateInfo, auto: Boolean = false) {
         if (downloadJob?.isActive == true) return
         updateUi.value = UpdateUi.Downloading(info, -1f)
         downloadJob = scope.launch {
@@ -705,7 +714,12 @@ private fun VideoResizerApp(
             ) {
                 val apk = AppUpdater.download(context, info) { p -> updateUi.value = UpdateUi.Downloading(info, p) }
                 updateUi.value = UpdateUi.Ready(info, apk)
-                installApk(info, apk)
+                when {
+                    // Otomatis: izin belum ada -> tampilkan dialog sekali; bila sudah ada, dipasang saat app ditinggalkan.
+                    auto -> showUpdateDialog = showUpdateDialog || (!AppUpdater.canInstall(context) && safeToInstall())
+                    safeToInstall() -> installApk(info, apk)
+                    else -> Unit
+                }
             }
         }
     }
@@ -731,6 +745,39 @@ private fun VideoResizerApp(
                 }
             }
         }
+    }
+
+    // Batch 139: cek + unduh otomatis sekali saat app dibuka (gagal = diam; tombol manual tetap ada).
+    LaunchedEffect(Unit) {
+        if (updateUi.value !is UpdateUi.Idle) return@LaunchedEffect
+        updateUi.value = UpdateUi.Checking
+        val result = AppUpdater.check(context)
+        if (result is AppUpdater.CheckResult.Available) {
+            val cached = AppUpdater.cachedApk(context, result.info)
+            if (cached != null) {
+                updateUi.value = UpdateUi.Ready(result.info, cached)
+                if (!AppUpdater.canInstall(context) && safeToInstall()) showUpdateDialog = true
+            } else {
+                startDownload(result.info, auto = true)
+            }
+        } else {
+            updateUi.value = UpdateUi.Idle
+            if (result is AppUpdater.CheckResult.UpToDate) AppUpdater.clearCache(context)
+        }
+    }
+    // Pasang senyap saat app ditinggalkan dari Beranda (tak diulang bila sudah pernah dicoba di proses ini).
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            val ready = updateUi.value as? UpdateUi.Ready
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && ready != null && !SilentInstaller.hasAttempted &&
+                safeToInstall() && AppUpdater.canInstall(context)
+            ) {
+                SilentInstaller.install(context, ready.apk, userInitiated = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // BUG FIX: this used to be a `when (screen)` that fully unmounted
@@ -1355,7 +1402,12 @@ private fun UpdateDialog(
                         }
                     }
                     is UpdateUi.Ready -> {
-                        Text("Unduhan selesai. APK siap dipasang.")
+                        Text(
+                            "Unduhan selesai. Pemasangan menutup Vidsize; buka lagi setelahnya. " +
+                                "Bila dibiarkan, dipasang otomatis saat Vidsize ditinggalkan dari Beranda."
+                        )
+                        val installError by SilentInstaller.failure.collectAsStateWithLifecycle()
+                        installError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         if (!AppUpdater.canInstall(context)) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(

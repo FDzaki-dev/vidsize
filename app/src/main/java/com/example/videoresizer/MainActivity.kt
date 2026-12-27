@@ -23,6 +23,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -4757,50 +4759,118 @@ private fun SettingsTabBar(
     val spec = LocalDepthSpec.current
     val trackShape = themedShape(RoundedCornerShape(16.dp))
     val tabShape = themedShape(RoundedCornerShape(12.dp))
+    // Batch 149: posisi tiap tab (x kiri, lebar) utk penanda aktif yang meluncur; geser di bar = penanda mengikuti jari.
+    val spans = remember { mutableStateMapOf<ResizerSettingsTab, Pair<Float, Float>>() }
+    val center = remember { Animatable(0f) }
+    var placed by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    fun centerOf(tab: ResizerSettingsTab): Float? = spans[tab]?.let { it.first + it.second / 2f }
+    val selectedCenter = centerOf(selected)
+    LaunchedEffect(selected, selectedCenter, dragging) {
+        if (selectedCenter == null || dragging) return@LaunchedEffect
+        if (placed) center.animateTo(selectedCenter, tween(240)) else center.snapTo(selectedCenter)
+        placed = true
+    }
+    fun follow(x: Float) {
+        val first = centerOf(tabs.first()) ?: return
+        val last = centerOf(tabs.last()) ?: return
+        val clamped = x.coerceIn(first, last)
+        scope.launch { center.snapTo(clamped) }
+        val nearest = tabs.minByOrNull { kotlin.math.abs((centerOf(it) ?: 0f) - clamped) } ?: return
+        if (nearest != latestSelected) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            latestOnSelect(nearest)
+        }
+    }
+    // Lebar penanda di posisi [x]: interpolasi lebar dua tab yang mengapitnya.
+    fun widthAt(x: Float): Float {
+        val points = tabs.mapNotNull { tab -> centerOf(tab)?.let { it to (spans[tab]?.second ?: 0f) } }
+        val next = points.indexOfFirst { it.first >= x }
+        if (next <= 0) return (if (next == 0) points.firstOrNull() else points.lastOrNull())?.second ?: 0f
+        val (x0, w0) = points[next - 1]
+        val (x1, w1) = points[next]
+        return w0 + (w1 - w0) * ((x - x0) / (x1 - x0))
+    }
     // Batch 83: jalur tab = LEKUK cekung; tab aktif = tombol TIMBUL di dalam lekuk (teks aksen).
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .depthInset(spec, trackShape)
             .clip(trackShape)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(5.dp)
     ) {
-        tabs.forEach { tab ->
-            val isSelected = tab == selected
-            Box(
-                modifier = Modifier
-                    // Batch 99: lebar sebanding panjang label (bukan sama rata) supaya "Kualitas"/"Overlay" tak terpotong jadi "Kualit…".
-                    .weight((tab.label.length + 2).toFloat())
-                    .then(if (isSelected) Modifier.depthRaised(spec, tabShape, DepthSize.SMALL) else Modifier)
-                    .clip(tabShape)
-                    // Batch 74 (Prioritas 7): `selectable` + Role.Tab memberi TalkBack status terpilih/tidak ("tab, terpilih");
-                    // perilaku sentuh/ripple/haptic sama persis dengan `clickable` sebelumnya.
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(tab)
+        val pillWidth = spans[selected]?.second
+        if (placed && pillWidth != null) {
+            Box(Modifier.matchParentSize()) {
+                // Ukuran tetap = tab terpilih; selama meluncur hanya lapisan yang digeser/diskala (tanpa bake baru per frame).
+                Box(
+                    Modifier
+                        .width(with(LocalDensity.current) { pillWidth.toDp() })
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = center.value - pillWidth / 2f
+                            scaleX = widthAt(center.value) / pillWidth
                         }
-                    )
-                    .heightIn(min = 48.dp)
-                    .padding(vertical = 8.dp, horizontal = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-              Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(
-                    tab.label,
-                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Visible
+                        .depthRaised(spec, tabShape, DepthSize.SMALL)
                 )
-                val indicator = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                Box(modifier = Modifier.size(width = 18.dp, height = 2.dp).background(indicator))
-              }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                // Mengonsumsi geseran di sini, sehingga [SwipeableTabs] di luarnya tidak ikut bereaksi.
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragging = true; follow(it.x) },
+                        onHorizontalDrag = { change, _ -> change.consume(); follow(change.position.x) },
+                        onDragEnd = { dragging = false },
+                        onDragCancel = { dragging = false }
+                    )
+                },
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tabs.forEach { tab ->
+                val isSelected = tab == selected
+                Box(
+                    modifier = Modifier
+                        // Batch 99: lebar sebanding panjang label (bukan sama rata) supaya "Kualitas"/"Overlay" tak terpotong.
+                        .weight((tab.label.length + 2).toFloat())
+                        .onGloballyPositioned {
+                            val span = it.positionInParent().x to it.size.width.toFloat()
+                            if (spans[tab] != span) spans[tab] = span
+                        }
+                        .clip(tabShape)
+                        // Batch 74 (Prioritas 7): `selectable` + Role.Tab memberi TalkBack status terpilih/tidak ("tab, terpilih");
+                        // perilaku sentuh/ripple/haptic sama persis dengan `clickable` sebelumnya.
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(tab)
+                            }
+                        )
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                  Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        tab.label,
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
+                    )
+                    val indicator = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                    Box(modifier = Modifier.size(width = 18.dp, height = 2.dp).background(indicator))
+                  }
+                }
             }
         }
     }

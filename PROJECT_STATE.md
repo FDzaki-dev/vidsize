@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 148**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 149**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 148]
+## [RESUME POINT — Batch 149]
+BUG bar tab Resizer tak bisa digeser meluncur (user 27 Des 2026, v148: hanya isi yang bisa digeser) -> SELESAI di ZIP v149, NOT VERIFIED -> NEXT: push; di HP cek geser di bar (penanda ikut jari, 5 tab, font besar), ketuk tab, geser isi; lalu T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. Belum dikerjakan: thumbnail Riwayat hitam (frame awal video gelap, screenshot 27 Des). Riwayat v148 tampil di HP (screenshot). GOTCHA: penanda hanya digeser/diskala di graphicsLayer; jangan animasikan lebarnya (bake baru tiap frame).
+
+## Sebelumnya (Batch 148)
 FEAT geser tab Resizer (bar + isi) + tahap 3 UI Riwayat (permintaan user 27 Des 2026) -> SELESAI di ZIP v148, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek geser kiri/kanan (termasuk tab ujung, gulir vertikal, kolom Caption) + Riwayat kosong/berisi/mode pilih; lalu T4 GIF/Kompres/Batch + dialog, T5 miniatur panel Tema. GOTCHA: `SwipeableTabs` = satu-satunya pemilik gestur geser tab.
 
 ## Sebelumnya (Batch 147)

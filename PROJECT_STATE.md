@@ -1,12 +1,12 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 137**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 138**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 137]
-FEAT panel summary `Laporan` = Lulus/Gagal + lini masa (terlipat) -> SELESAI, NOT VERIFIED di GitHub -> NEXT: push; cek halaman run. Run #76: matrix terbukti jalan; terbuka: SpotBugs 4, detektDebug 36 (`InjectDispatcher` dominan pada baris yang terbaca).
+## [RESUME POINT — Batch 138]
+BUG temuan run #77 (SpotBugs 4, detektDebug 36) + FEAT rincian panel -> SELESAI di ZIP v138, NOT VERIFIED di CI -> NEXT: push; laporan harus 8/8. `InjectDispatcher` dimatikan (alasan di `detekt.yml`). Cek HP: Riwayat memangkas entri terhapus + pilihan massal.
 
 ## [BREADCRUMBS]
 - GOTCHA: jangan ganti nama file `build.yml` (run_number = versionCode/tag).

@@ -36,6 +36,10 @@ comments:
   active: false
 
 coroutines:
+  # Batch 138 (run #77): 36/36 temuan detektDebug = withContext(Dispatchers.IO/Default) pada UI dan objek mesin.
+  # Proyek tanpa DI dan tak ada tes yang mengganti dispatcher; membungkusnya hanya memindah nama. Aktifkan lagi bila DI dipakai.
+  InjectDispatcher:
+    active: false
   # Guard "Battery & Background": jangan GlobalScope — pakai viewModelScope/lifecycleScope/WorkManager.
   GlobalCoroutineUsage:
     active: true

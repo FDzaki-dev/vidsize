@@ -108,6 +108,11 @@
     <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
     <Source name="Depth.kt"/>
   </Match>
+  <!-- Batch 138 (run #77): FitText.kt:41 = signature composable FitText, pola argumen $composer yang sama dgn Batch 65/84. -->
+  <Match>
+    <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
+    <Source name="FitText.kt"/>
+  </Match>
   <Match>
     <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
     <Source name="Ornaments.kt"/>

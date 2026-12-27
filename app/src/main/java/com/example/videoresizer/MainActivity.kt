@@ -4760,9 +4760,10 @@ private fun StudioScreen(
         }
         if (loaded != entries) entries = loaded
         // Entri terpilih yang baru dibuang tak boleh tersisa di pilihan (jumlah/aksi massal memakai selectedIds).
-        val liveIds = loaded.mapTo(HashSet()) { it.id }
+        val liveIds = HashSet<String>()
+        for (entry in loaded) liveIds.add(entry.id)
         if (selectedIds.any { it !in liveIds }) {
-            selectedIds = selectedIds.filterTo(HashSet()) { it in liveIds }
+            selectedIds = selectedIds.intersect(liveIds)
             if (selectedIds.isEmpty()) selectionMode = false
         }
     }

@@ -3,23 +3,24 @@
 # Sumber: blok MARKERS di laporan-untuk-claude.txt dan RIWAYAT_DURASI.md. NOT_VERIFIED dihitung Gagal.
 set +e
 ROWS=""
+ket() { sed -n '/^--- RINGKASAN ---$/,$p' laporan-untuk-claude.txt 2>/dev/null | sed -n "s/^$1: //p" | head -n 1 | tr '|' '/'; }
 TOTAL=0
 BAD=0
 while IFS='=' read -r key val; do
   case "$key" in
-    ARCHUNIT) name="ArchUnit" ;;
-    SPOTBUGS) name="SpotBugs" ;;
-    DETEKT) name="detekt" ;;
-    DETEKT_DEBUG) name="detektDebug" ;;
-    LINT) name="Lint" ;;
-    UNIT_TEST) name="Tes unit" ;;
-    KOTLIN_WARN) name="Peringatan Kotlin" ;;
-    ASSEMBLE_DEBUG) name="Build debug" ;;
+    ARCHUNIT) name="ArchUnit"; src="ArchUnit" ;;
+    SPOTBUGS) name="SpotBugs"; src="SpotBugs" ;;
+    DETEKT) name="detekt"; src="detekt" ;;
+    DETEKT_DEBUG) name="detektDebug"; src="detektDebug" ;;
+    LINT) name="Lint"; src="lintDebug" ;;
+    UNIT_TEST) name="Tes unit"; src="Tes unit" ;;
+    KOTLIN_WARN) name="Peringatan Kotlin"; src="Peringatan kompilator Kotlin" ;;
+    ASSEMBLE_DEBUG) name="Build debug"; src="assembleDebug" ;;
     *) continue ;;
   esac
   TOTAL=$((TOTAL + 1))
   if [ "$val" = "PASS" ]; then st="✅ Lulus"; else st="❌ Gagal"; BAD=$((BAD + 1)); fi
-  ROWS="$ROWS| $name | $st |"$'\n'
+  ROWS="$ROWS| $name | $st | $(ket "$src") |"$'\n'
 done < <(sed -n '/^--- MARKERS ---$/,/^$/p' laporan-untuk-claude.txt 2>/dev/null)
 
 if [ "$TOTAL" -gt 0 ] && [ "$BAD" -eq 0 ]; then VERDICT="✅ Lulus"; else VERDICT="❌ Gagal"; fi
@@ -28,12 +29,13 @@ echo ""
 echo "<details>"
 echo "<summary><b>Pemeriksaan</b> · $((TOTAL - BAD))/$TOTAL lulus</summary>"
 echo ""
-echo "| Pemeriksaan | Status |"
-echo "|:--|:--|"
+echo "| Pemeriksaan | Status | Rincian |"
+echo "|:--|:--|:--|"
 printf '%s' "$ROWS"
 echo ""
 echo "</details>"
 echo ""
+python3 "$(dirname "$0")/temuan.py" panel
 echo "<details>"
 echo "<summary><b>⏱️ Lini masa</b></summary>"
 echo ""

@@ -135,12 +135,19 @@ object VideoHistoryStore {
      * @return jumlah entri yang dibuang.
      */
     fun pruneMissingGalleryCopies(context: Context): Int {
-        val missing = getAll(context).filter { entry ->
-            entry.publicUri?.let { runCatching { isGalleryCopyMissing(context, it) }.getOrDefault(false) } == true
+        // Loop eksplisit (bukan filter/mapTo inline): cast hasil inline memicu BC_BAD_CAST di SpotBugs.
+        val missing = ArrayList<VideoHistoryEntry>()
+        val missingIds = HashSet<String>()
+        for (entry in getAll(context)) {
+            val publicUri = entry.publicUri ?: continue
+            if (runCatching { isGalleryCopyMissing(context, publicUri) }.getOrDefault(false)) {
+                missing.add(entry)
+                missingIds.add(entry.id)
+            }
         }
         if (missing.isEmpty()) return 0
-        removeAll(context, missing.mapTo(HashSet()) { it.id })
-        missing.forEach { deleteBackingFiles(it) }
+        removeAll(context, missingIds)
+        for (entry in missing) deleteBackingFiles(entry)
         return missing.size
     }
 

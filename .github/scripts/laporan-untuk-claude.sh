@@ -204,13 +204,13 @@ DD_XML=app/build/reports/detekt/debug.xml
 if [ -f "$DD_XML" ]; then
   DD=$(grep -c '<error ' "$DD_XML")
   if [ "$DD" = "0" ]; then DD_SUMMARY="detektDebug: LULUS (0 temuan)"; else
-    DD_SUMMARY="detektDebug: $DD temuan"
-    { echo "--- DETEKTDEBUG (XML mentah, maks 200 baris) ---"; grep -E '<file |<error ' "$DD_XML" | head -n 200; } >> report-extra.tmp
+    DD_SUMMARY="detektDebug: $DD temuan" :
   fi
 else
   DD_SUMMARY="detektDebug: NOT VERIFIED (debug.xml tidak terbentuk)"
   { echo "--- DETEKTDEBUG ---"; excerpt gradle-statis.log; } >> report-extra.tmp
 fi
+{ echo "--- DETAIL TEMUAN (semua alat, dgn baris kode) ---"; python3 .github/scripts/temuan.py laporan; } >> report-extra.tmp
 if [ "$BUILD_EXIT" = "0" ]; then BUILD_SUMMARY="assembleDebug: LULUS"
 elif [ "$BUILD_EXIT" = "n/a" ]; then BUILD_SUMMARY="assembleDebug: NOT VERIFIED"
 else BUILD_SUMMARY="assembleDebug: GAGAL (exit $BUILD_EXIT)"; { echo "--- ASSEMBLEDEBUG ---"; excerpt gradle-build.log; } >> report-extra.tmp; fi

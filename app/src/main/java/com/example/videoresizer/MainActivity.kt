@@ -12,7 +12,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,7 +21,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -2418,14 +2416,8 @@ private fun ResizerScreen(
                     onSelect = { selectedSettingsTab = it }
                 )
 
-                androidx.compose.animation.AnimatedContent(
-                    targetState = selectedSettingsTab,
-                    transitionSpec = {
-                        // Batch 146: isi lama padam dulu, baru isi baru muncul (dulu dua isi tampak bertumpuk).
-                        fadeIn(animationSpec = tween(160, delayMillis = 90)).togetherWith(fadeOut(animationSpec = tween(90)))
-                    },
-                    label = "ResizerSettingsTabContent"
-                ) { tab ->
+                // Batch 147: ganti tab seketika. Animasi pudar membuat dua isi bertumpuk (v145) atau area kosong sekejap (v146).
+                selectedSettingsTab.let { tab ->
                     when (tab) {
                         ResizerSettingsTab.PRESET -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4032,7 +4024,7 @@ private fun VideoEditorPreview(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Potong ${formatSeconds(startMs)} — ${formatSeconds(endMs)} (${formatSeconds(endMs - startMs)})",
+                        "Potong ${formatSeconds(startMs)} — ${formatSeconds(endMs)}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )

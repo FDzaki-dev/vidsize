@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 147: ganti tab Resizer seketika
+
+- Tak ada lagi area kosong sekejap saat pindah tab.
+- Durasi potong ganda dalam kurung dihapus (sudah ada di dok), jadi info video tetap dua baris.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 146: tata letak editor Resizer
 
 - Pratinjau maksimal 26% tinggi layar dan selebar rasio video, supaya tab langsung terlihat (juga di GIF dan Kompres).
@@ -115,22 +121,3 @@ User (2 Des 2026, setelah v132; tangkapan layar Beranda tema Midnight Forest): "
 **Disengaja:** tak ada efek/animasi baru, tak ada bake tambahan (beban GPU sama dgn v132; aturan Batch 83/98); dibedakan dari Midnight Blue Glass (indigo + sekunder cyan) dgn biru baja dingin tanpa cyan/ungu.
 
 **Verifikasi:** detekt 0 (5 berkas, konfigurasi proyek); kotlinc tanpa classpath pada 5 berkas tema = 1484 galat, multiset galat IDENTIK dgn v132 (0 galat sintaks); `MainActivity.kt` selisih 1 baris komentar; tak ada sisa hex/identifier hijau-teal Forest; kontras dihitung (teks/latar 14,8:1, teks/kartu 11,7:1, tinta/biru es 8,3:1, tinta/ujung gradien hero 11,2:1, biru embun/`primaryContainer` 6,5:1); nuansa palet dicek lewat mock PIL (BUKAN render Compose). **NOT VERIFIED:** kompilasi Gradle/Compose, lintDebug, SpotBugs, tampilan biru di HP.
-
-## Batch 132: tombol "Batalkan" tak lagi terpecah + tema baru "Midnight Forest"
-
-User (2 Des 2026, setelah v131; tangkapan layar Resize/Edit Video + log jank): "perbaiki tampilan button yang aneh (mis. Batal kan, dst). lalu buat tema baru yaitu "Midnight Forest", dengan perpaduan 2 warna senada berserta ornamen yang khas".
-
-**Akar masalah tombol (dari kode + tangkapan layar):** dok progres Resizer = `Row(SpaceBetween)` berisi `Text` tanpa bobot + `OutlinedButton`. Teks "Memproses video… 60%" memakan seluruh lebar baris, tombol terjepit ke lebar minimum, dan label "Batalkan" membungkus jadi "Batal/kan". Pola sama ada di dok Kompres.
-
-**Perubahan (5 berkas kode):**
-- `MainActivity.kt`: dok progres Resizer + Kompres: `Text` berbobot 1 (maks 2 baris), jarak 12dp, label tombol `maxLines = 1, softWrap = false`; label tombol hasil (Bagikan, Buka di Galeri, Detail) di layar GIF dan Kompres juga tak membungkus. `ThemePreference.MIDNIGHT_FOREST` + label "Midnight Forest" + pemetaan ke `AppThemeStyle`; ikon alat Beranda (`HomeToolCard`, `HomeGemRow`) seragam warna primer tema, seperti Burgundy/Cosmic.
-- `Color.kt`: palet `Forest*` (zamrud `#4ADE98` + teal bulan `#7FE5E0` di atas hijau pinus malam `#0F2B25`; kontras teks/latar 13,6:1, tinta/zamrud 9,7:1).
-- `Theme.kt`: `AppThemeStyle.MIDNIGHT_FOREST`, `ForestColors` (wadah Material opak), `ForestShapes` (6/12/18/24/32dp), `isDark`; tipografi memakai `Typography` bawaan.
-- `Depth.kt`: `ForestDepth` (badan hijau pinus, sorot hijau-pucat cahaya bulan) + `depthSpecFor`.
-- `Ornaments.kt`: ornamen khas "hutan pinus di bawah bulan" (Canvas, statis, Random berbenih, tanpa aset): latar = gradien malam, cahaya bulan (cincin + busur sabit + 3 berkas sinar), bintang, kabut, tiga lapis barisan pinus (`addPine`/`addPineRow`), 16 kunang-kunang, vinyet; kartu = tiga pinus mungil + dua kunang-kunang; hero = bulan sabit tinta + dua lapis pinus tinta.
-
-**Disengaja:** tak ada animasi/efek berat (aturan GPU Batch 83/98); tak ada `ForestTypography` (batas 5 berkas); logika ekspor/navigasi/persistence tak disentuh.
-
-**Verifikasi:** detekt 0 (5 berkas, konfigurasi proyek); kotlinc parse 0 galat sintaks (galat tanpa-classpath `MainActivity.kt` 3551 -> 3561, berkas tema 1390 -> 1484, semuanya `unresolved reference`/inferensi); kurung seimbang; kontras palet dihitung; geometri pinus/berkas sinar/hero dicek lewat porting PIL (bukan render Compose). **NOT VERIFIED:** kompilasi Gradle/Compose, lintDebug, SpotBugs, tampilan di HP.
-
-**Log jank terlampir (2 frame):** MAIN total 20,5 md (gpu 15,6), HOME total 60,7 md (layout 21,3; frame pertama); `Bake` 46.086.820 dari 48 MB (evictions 7, directDraws 652). Tidak diubah (di luar permintaan).

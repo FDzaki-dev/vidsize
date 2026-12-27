@@ -1,5 +1,10 @@
 # Changelog
 
+## Batch 153: refactor UI premium tahap 5 (panel Tema)
+
+- Miniatur tiap tema kini meniru Beranda baru (bingkai rasio, kepala seksi, motif kartu).
+- NOT VERIFIED di CI/HP.
+
 ## Batch 152: refactor UI premium tahap 4b (Batch)
 
 - Tombol Proses semua dan Batalkan batch pindah ke dok tetap di bawah.
@@ -89,10 +94,3 @@
 - `SilentInstaller.kt` (baru): `PackageInstaller` tanpa dialog; dipasang saat app ditinggalkan dari Beranda, atau lewat tombol. Ditunda selama ekspor.
 - Cadangan: pemasang sistem lama bila sesi senyap gagal.
 - 5 berkas kode (+1 tes arsitektur): perubahan kontrak (izin + receiver baru). NOT VERIFIED di CI/HP.
-
-## Batch 138: temuan analisis dibereskan + laporan lebih rinci
-
-- Cast Riwayat (`VideoHistoryStore.kt`, `MainActivity.kt`) diganti loop/`intersect`; perilaku sama.
-- `FitText.kt` masuk filter `$composer`; aturan `InjectDispatcher` dimatikan dengan bukti di `detekt.yml`.
-- Panel: kolom rincian + daftar temuan per alat dengan baris kode (`temuan.py`). Artifact memuat daftar yang sama, lengkap.
-- NOT VERIFIED di CI/HP.

@@ -2,6 +2,12 @@ package com.example.videoresizer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import com.example.videoresizer.ui.theme.drawHistorySignature
+import com.example.videoresizer.ui.theme.drawCompressSignature
+import com.example.videoresizer.ui.theme.SectionRule
+import com.example.videoresizer.ui.theme.RatioStrip
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -177,14 +183,15 @@ private fun ThemePreview(style: AppThemeStyle, width: Dp) {
                     .size(PREVIEW_WIDTH, PREVIEW_HEIGHT)
                     .themeThumbnail(rememberThemeBackdrop())
                     .clearAndSetSemantics {}
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 PreviewHeader()
                 PreviewHero(style)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PreviewTile(colors.primary, Modifier.weight(1f))
-                    PreviewTile(colors.secondary, Modifier.weight(1f))
+                SectionRule("ALAT LAINNYA")
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PreviewTile(colors.primary, { drawCompressSignature(it) }, Modifier.weight(1f))
+                    PreviewTile(colors.secondary, { drawHistorySignature(it) }, Modifier.weight(1f))
                 }
             }
         }
@@ -194,14 +201,17 @@ private fun ThemePreview(style: AppThemeStyle, width: Dp) {
 @Composable
 private fun PreviewHeader() {
     val colors = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            "Vidsize",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.onBackground,
-            modifier = Modifier.weight(1f)
-        )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "STUDIO VIDEO",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 3.sp,
+                color = colors.primary
+            )
+            Text("Vidsize", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.onBackground)
+        }
         repeat(2) { Box(Modifier.size(40.dp).background(colors.surface, CircleShape).border(1.dp, colors.outline, CircleShape)) }
     }
 }
@@ -212,33 +222,27 @@ private fun PreviewHero(style: AppThemeStyle) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(160.dp)
             .clip(MaterialTheme.shapes.large)
             .background(accentGradient())
             .drawBehind { drawHeroArt(style) }
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        PreviewBar(onAccent, 170.dp)
-        PreviewBar(onAccent.copy(alpha = 0.6f), 120.dp)
-        Text(
-            "Mulai",
-            style = MaterialTheme.typography.titleMedium,
-            color = onAccent,
-            modifier = Modifier.background(onAccent.copy(alpha = 0.2f), CircleShape).padding(horizontal = 20.dp, vertical = 6.dp)
-        )
+        RatioStrip(color = onAccent)
+        Text("Resize / Edit Video", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = onAccent)
+        PreviewBar(onAccent.copy(alpha = 0.6f), 220.dp)
     }
 }
 
 @Composable
-private fun PreviewTile(accent: Color, modifier: Modifier = Modifier) {
+private fun PreviewTile(accent: Color, signature: DrawScope.(Color) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     Column(
-        modifier = modifier.height(128.dp).clip(shape).background(colors.surface).border(1.dp, colors.outline, shape).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = modifier.height(100.dp).clip(shape).background(colors.surface).border(1.dp, colors.outline, shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(Modifier.size(40.dp).background(accent, MaterialTheme.shapes.small))
+        Box(Modifier.size(32.dp).drawBehind { signature(accent) })
         PreviewBar(colors.onSurface, 90.dp)
         PreviewBar(colors.onSurfaceVariant, 60.dp)
     }

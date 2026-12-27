@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 152: refactor UI premium tahap 4b (Batch)
+
+- Tombol Proses semua dan Batalkan batch pindah ke dok tetap di bawah.
+- Jarak halaman disamakan; kepala seksi Caption.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 151: refactor UI premium tahap 4a (Kompres, GIF)
 
 - Tombol dan progres Kompres pindah ke dok tetap di bawah.
@@ -90,8 +96,3 @@
 - `FitText.kt` masuk filter `$composer`; aturan `InjectDispatcher` dimatikan dengan bukti di `detekt.yml`.
 - Panel: kolom rincian + daftar temuan per alat dengan baris kode (`temuan.py`). Artifact memuat daftar yang sama, lengkap.
 - NOT VERIFIED di CI/HP.
-
-## Batch 137: panel summary Laporan diringkas
-
-- Panel hanya memuat status Lulus/Gagal dan lini masa, keduanya bisa dilipat (`.github/scripts/ringkasan.sh`).
-- Ringkasan setup-gradle dan anotasi notice dimatikan. Isi artifact laporan tidak berubah.

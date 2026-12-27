@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 151**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 152**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 151]
+## [RESUME POINT — Batch 152]
+UI T4 bagian 2 (user: "Next"): dok tetap di Ekspor Batch + jarak halaman -> SELESAI di ZIP v152, NOT VERIFIED -> NEXT: push; di HP cek Batch (pilih, proses, batalkan, ringkasan) dan Kompres; lalu T5 miniatur panel Tema. Dialog dibiarkan (mengikuti tema Material).
+
+## Sebelumnya (Batch 151)
 UI T4 bagian 1 (user: "Next"): dok tetap di Kompres + jarak halaman GIF/Kompres -> SELESAI di ZIP v151, NOT VERIFIED -> NEXT: push; di HP cek Kompres (mulai, progres, Batalkan, hasil) + GIF; lalu T4 bagian 2 (Batch + dialog), T5 miniatur panel Tema.
 
 ## Sebelumnya (Batch 150)

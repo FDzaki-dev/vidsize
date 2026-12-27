@@ -3184,6 +3184,45 @@ private fun BatchScreen(onBack: () -> Unit) {
                 scrollState = batchScrollState
             )
         },
+        // Batch 152: aksi utama di DOK TETAP (pola sama dgn Resizer/Kompres).
+        bottomBar = {
+            if (items.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scrollable(batchScrollState, Orientation.Vertical, reverseDirection = true)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .depthRaised(LocalDepthSpec.current, RoundedCornerShape(26.dp), DepthSize.MEDIUM)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    if (isProcessing) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "Memproses video ${(currentIndex + 1).coerceAtLeast(1)} dari ${items.size}…",
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            OutlinedButton(
+                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelBatch() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Batalkan batch")
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = { startBatch() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Proses semua (${items.size})")
+                        }
+                    }
+                }
+            }
+        },
         containerColor = Color.Transparent
     ) { padding ->
         Column(
@@ -3191,8 +3230,8 @@ private fun BatchScreen(onBack: () -> Unit) {
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(batchScrollState)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
                 "Terapkan pengaturan yang sama ke beberapa video sekaligus, diproses satu per satu. Trim per-video tidak tersedia di sini — setiap video diproses utuh.",
@@ -3497,7 +3536,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Caption", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    SectionRule("CAPTION")
                     OutlinedTextField(
                         value = captionText,
                         onValueChange = { captionText = it },
@@ -3520,29 +3559,6 @@ private fun BatchScreen(onBack: () -> Unit) {
             }
 
             if (stage >= 6) {
-                if (isProcessing) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "Memproses video ${(currentIndex + 1).coerceAtLeast(1)} dari ${items.size}…",
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelBatch() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Batalkan batch")
-                        }
-                    }
-                } else {
-                    Button(
-                        onClick = { startBatch() },
-                        enabled = items.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Proses semua (${items.size})")
-                    }
-                }
-
                 summaryMessage?.let {
                     Text(it, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Medium)
                 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Batch 137: panel summary Laporan diringkas
+
+- Panel hanya memuat status Lulus/Gagal dan lini masa, keduanya bisa dilipat (`.github/scripts/ringkasan.sh`).
+- Ringkasan setup-gradle dan anotasi notice dimatikan. Isi artifact laporan tidak berubah.
+
 ## Batch 136: workflow Laporan paralel + label artifact baru
 
 - Matrix 5 part, part sementara digabung lalu dihapus; logika dipindah ke `.github/scripts/`.
@@ -171,11 +176,3 @@ User (setelah v121): "meleset 12,5 MB" / "dibawah 14 MB": hasil hanya 89% target
 **Uji nyata (encode sungguhan, klip gerak-tinggi):** 98-99% target dalam 2-4 percobaan (Tinggi 3/4,5/6,5 MB; Standar 3/4,5 MB); terburuk Standar 6,5 MB = 89% (lompatan palet di p=85).
 
 **Verifikasi:** kotlinc 0 galat; 30 tes lulus; detekt 0 (3 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, lama ekspor di HP, video asli.
-
-## Batch 122: SpotBugs run #62 + log percobaan Target ukuran
-
-Laporan user setelah v121: "meleset 12,5 MB" (arah belum jelas). Run #62: build hijau; SpotBugs 2 temuan `BC_BAD_CAST_TO_ABSTRACT_COLLECTION` di `GifSizeTargetSearch`.
-
-**Perubahan (4 berkas kode):** `GifEncoder.kt`: `GifSizeTargetSearch` memakai loop eksplisit (perilaku sama) + `summary()`; `GifExporter.kt`: `Success.passLog`; `MainActivity.kt`: kartu hasil menampilkan "Percobaan: 70% -> 20.4 MB; 47% -> 13.6 MB" pada mode Target; `GifEncoderTest.kt`: tes ringkasan.
-
-**Verifikasi:** kotlinc 0 galat; 30 tes lulus (pengganti JUnit buatan sendiri); detekt 0 (4 berkas). NOT VERIFIED: Gradle/Compose, SpotBugs, perilaku Target ukuran di HP, penyebab "meleset 12,5 MB".

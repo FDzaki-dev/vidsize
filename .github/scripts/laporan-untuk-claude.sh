@@ -279,19 +279,4 @@ marker() { case "$2" in *"NOT VERIFIED"*) s=NOT_VERIFIED;; *": LULUS"*) s=PASS;;
   cat RIWAYAT_DURASI.md 2>/dev/null || echo "DURASI: NOT VERIFIED"
 } | head -c 600000 > laporan-untuk-claude.txt
 
-echo "::notice::$ARCH_SUMMARY · $SARIF_SUMMARY · $DET_SUMMARY · $LINT_SUMMARY · $TESTS_SUMMARY · $KWARN_SUMMARY · $DD_SUMMARY · $BUILD_SUMMARY"
-{
-  echo "### 🔎 Laporan (non-blocking)"
-  echo ""
-  echo "- $ARCH_SUMMARY"
-  echo "- $SARIF_SUMMARY"
-  echo "- $DET_SUMMARY"
-  echo "- $LINT_SUMMARY"
-  echo "- $TESTS_SUMMARY"
-  echo "- $KWARN_SUMMARY"
-  echo "- $DD_SUMMARY"
-  echo "- $BUILD_SUMMARY"
-  echo "- Artifact: \`${ARTIFACT_NAME}\`"
-} > banner.md
-true
 exit 0

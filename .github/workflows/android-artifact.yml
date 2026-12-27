@@ -34,6 +34,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.7'
+          add-job-summary: never
           cache-read-only: ${{ github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' }}
       - name: Jalankan analisis
         run: bash .github/scripts/analisis.sh "${{ matrix.part }}"
@@ -72,7 +73,7 @@ jobs:
           cat exit-*.txt > gradle-exit.txt 2>/dev/null || true
           bash .github/scripts/lini-masa.sh
           ARTIFACT_NAME="$(bash .github/scripts/label.sh)" bash .github/scripts/laporan-untuk-claude.sh
-          cat banner.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "NOT VERIFIED: banner tidak terbentuk" >> "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/ringkasan.sh >> "$GITHUB_STEP_SUMMARY"
       - name: Unggah laporan
         if: always()
         uses: actions/upload-artifact@v6

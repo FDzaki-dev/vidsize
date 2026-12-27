@@ -1,12 +1,12 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 136**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 137**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 136]
-FEAT workflow Laporan = matrix 5 part + skrip `.github/scripts/` -> SELESAI, NOT VERIFIED di CI -> NEXT: push; periksa run `Laporan` (MARKERS, DETEKT_DEBUG, part `lf-part-*` terhapus). SpotBugs run #75: 4 temuan (`VideoHistoryStore.kt`, `MainActivity.kt`, `FitText.kt`) belum ditangani.
+## [RESUME POINT — Batch 137]
+FEAT panel summary `Laporan` = Lulus/Gagal + lini masa (terlipat) -> SELESAI, NOT VERIFIED di GitHub -> NEXT: push; cek halaman run. Run #76: matrix terbukti jalan; terbuka: SpotBugs 4, detektDebug 36 (`InjectDispatcher` dominan pada baris yang terbaca).
 
 ## [BREADCRUMBS]
 - GOTCHA: jangan ganti nama file `build.yml` (run_number = versionCode/tag).

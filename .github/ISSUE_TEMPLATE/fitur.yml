@@ -1,0 +1,16 @@
+name: "✨ Usul fitur"
+description: "✨ Usul fitur"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: kebutuhan
+    attributes:
+      label: "Kebutuhan"
+    validations:
+      required: true
+  - type: textarea
+    id: usulan
+    attributes:
+      label: "Usulan"
+    validations:
+      required: true

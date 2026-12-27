@@ -1,10 +1,11 @@
-name: Build APK
+# JANGAN ganti nama FILE ini: github.run_number (= versionCode/tag) terikat padanya. Label `name` bebas diubah.
+name: APK
 
 # Batch 59 — diadaptasi dari `build.yml` SONIX. DIADOPSI: runner dipin `ubuntu-24.04`; actions checkout/setup-java/setup-gradle
 # @v5; build dgn `--no-daemon` + ulang SEKALI bila unduhan dependency gagal (pola jaringan SONIX Batch 618); versi dihitung SEKALI
 # di step awal (tak lagi disalin di dua tempat); Release dibuat SEBELUM artifact APK (kegagalan artifact tak bisa menggagalkan
 # Release); artifact APK tanpa zip (`upload-artifact@v7 archive: false`, cadangan zip @v6); isi Release = pesan commit
-# (SONIX Batch 156; UpdateCheckSheet menampilkan `body` sbg teks polos); ringkasan build; artifact `log_fail_*` memuat
+# (SONIX Batch 156; UpdateCheckSheet menampilkan `body` sbg teks polos); ringkasan build; artifact log gagal memuat
 # `build-output.log` (+ percobaan pertama bila diulang).
 # SENGAJA TIDAK DIADOPSI (jalur rilis Vidsize = stabilitas > kemiripan): keystore tetap `release.keystore` yg ter-commit +
 # secret `RELEASE_KEYSTORE_PASSWORD` (bukan SIGNING_KEYSTORE_BASE64 — beda keystore = update APK lama gagal); versi/tag tetap
@@ -37,6 +38,7 @@ on:
 
 jobs:
   build:
+    name: Build & Rilis
     # `ubuntu-latest` dimigrasi GitHub ke Ubuntu 26.04 (19 Okt - 19 Nov 2026). Dipin 24.04 = image yang terbukti di CI SONIX;
     # pindah ke 26.04 = keputusan sendiri setelah diuji.
     runs-on: ubuntu-24.04
@@ -55,7 +57,7 @@ jobs:
       # source, indistinguishable from a fresh release. Runs first, before
       # any build/signing/publish step, so a stale run aborts immediately
       # instead of burning CI minutes or risking a bad release.
-      - name: Stale Run Guard (Anti-Desync)
+      - name: Cek commit terbaru
         run: |
           CURRENT_MAIN_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
           echo "GITHUB_SHA (this run) : $GITHUB_SHA"
@@ -96,15 +98,15 @@ jobs:
             echo "name=$VERSION_NAME"
             echo "tag=$RELEASE_TAG"
             echo "release_name=v$VERSION_NAME"
-            echo "apk_name=Vidsize-${RELEASE_TAG}-release.apk"
-            echo "log_name=log_fail_${VERSION_NAME}_${GITHUB_RUN_NUMBER}"
+            echo "apk_name=Vidsize-${VERSION_NAME}.apk"
+            echo "log_name=Vidsize-log-gagal-${GITHUB_RUN_NUMBER}"
           } >> "$GITHUB_OUTPUT"
           echo "Resolved version: $VERSION_NAME (tag $RELEASE_TAG, commit $(git rev-parse --short HEAD))"
 
       # `tee` menyimpan seluruh keluaran Gradle ke berkas (dikemas step "Upload failure log artifact"). `set -o pipefail`
       # eksplisit: tanpa itu status pipeline = status `tee`, bukan `gradle`. Ulang SEKALI hanya bila log memuat pola
       # unduhan/jaringan (bukan galat kode); percobaan pertama disimpan ke build-output-attempt1.log.
-      - name: Build release APK
+      - name: Build APK
         env:
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           VERSION_CODE_OVERRIDE: ${{ github.run_number }}
@@ -121,7 +123,7 @@ jobs:
             fi
           done
 
-      - name: Locate and rename APK
+      - name: Siapkan APK
         run: |
           APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           echo "Found APK at: $APK_PATH"
@@ -148,7 +150,7 @@ jobs:
       # installing on a phone straight from the repo homepage. Tag comes
       # from steps.version.outputs.tag (versionName + run number), so every
       # run gets its own release instead of colliding with a previous one.
-      - name: Publish GitHub Release
+      - name: Terbitkan Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -160,7 +162,7 @@ jobs:
 
       # Artifact APK SETELAH Release: kegagalan upload artifact tak bisa menggagalkan Release. `archive: false` = unduh
       # langsung berupa .apk (bukan zip); bila gagal, cadangan zip di bawah.
-      - name: Upload APK artifact (tanpa zip)
+      - name: Unggah APK
         id: apk_artifact
         if: always() && hashFiles('renamed/*.apk') != ''
         continue-on-error: true
@@ -171,7 +173,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      - name: Upload APK artifact (cadangan, zip)
+      - name: Unggah APK (cadangan zip)
         if: always() && steps.apk_artifact.outcome == 'failure'
         uses: actions/upload-artifact@v6
         with:
@@ -181,7 +183,7 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      - name: Publish build summary
+      - name: Ringkasan
         if: always()
         run: |
           {
@@ -198,15 +200,15 @@ jobs:
             if [ -f "renamed/${{ steps.version.outputs.apk_name }}" ]; then
               echo "| **Release** | [Lihat di GitHub Releases](${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.version.outputs.tag }}) |"
             else
-              echo "| **Release** | ⚠️ APK tidak sampai dibuat — cek log step \"Build release APK\" |"
+              echo "| **Release** | ⚠️ APK tidak sampai dibuat — cek log step \"Build APK\" |"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Failed-build counterpart to the APK artifact above: whenever any earlier step in this job fails (compile error,
       # signing error, etc.), this uploads the captured Gradle output plus any Gradle/lint report files as a downloadable
-      # artifact named log_fail_<version>_<run number> — so diagnosing a failure doesn't require GitHub's separate
+      # artifact named Vidsize-log-gagal-<run number> — so diagnosing a failure doesn't require GitHub's separate
       # "download log archive" UI export.
-      - name: Upload failure log artifact
+      - name: Unggah log gagal
         if: failure()
         uses: actions/upload-artifact@v6
         with:

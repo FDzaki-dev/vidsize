@@ -1,12 +1,12 @@
-name: Android CI Artifact for Claude
+name: Laporan
 
 # Batch 59 — adaptasi `.github/workflows/android-artifact.yml` SONIX (Batch 570-720) ke Vidsize. Menghasilkan SATU berkas
-# teks ringkas `laporan-untuk-claude.txt` sebagai SATU-SATUNYA artifact resmi GitHub `Vidsize_laporan-untuk-claude_run<N>`
+# teks ringkas `Vidsize-laporan.txt` sebagai SATU-SATUNYA artifact resmi GitHub `Vidsize-laporan-<N>`
 # (retensi 7 hari; Batch 60: artifact tambahan Batch 59 dihapus atas permintaan user). ArchUnit, tes unit, SpotBugs, detekt,
 # lintDebug, dan peringatan kompilator Kotlin masuk laporan yang sama; ArchUnit hanya baris ringkas bila lulus, temuan
 # SpotBugs 1 baris per titik (duplikat digabung "xN"), detekt/lint hanya diurai bila ada temuan.
 #
-# Workflow TERPISAH dari `build.yml` ("Build APK", hanya build + Release + artifact APK): runner sendiri dan paralel,
+# Workflow TERPISAH dari `build.yml` ("APK", hanya build + Release + artifact APK): runner sendiri dan paralel,
 # jadi tidak mengambil jatah waktu build/rilis, dan kegagalan di sini TIDAK memengaruhi APK/Release. Semua langkah analisis
 # NON-BLOCKING; alat yang tak jalan / laporan yang tak terbentuk dicatat `NOT VERIFIED` (alat gagal != lulus) — TIDAK
 # PERNAH "bersih". Empat invocation Gradle TERPISAH (arch, tes, spotbugs, detekt+lint) supaya satu gagal tak menjatuhkan
@@ -38,6 +38,7 @@ permissions:
 
 jobs:
   report:
+    name: Analisis
     # Diadaptasi dari SONIX (Batch 650): `ubuntu-latest` dimigrasi GitHub ke Ubuntu 26.04 (19 Okt - 19 Nov 2026). Dipasang
     # eksplisit ke 24.04 = image yang SUDAH terbukti di CI SONIX (SDK/JDK/alat sama dgn build.yml); pindah ke 26.04 nanti
     # keputusan sendiri, setelah diuji.
@@ -61,7 +62,7 @@ jobs:
 
       # 1. Empat invocation Gradle TERPISAH (kegagalan satu tak menjatuhkan yang lain). Exit code disimpan ke
       #    berkas; langkah ini SELALU sukses.
-      - name: ArchUnit + tes unit + SpotBugs + detekt/lint (NON-BLOCKING)
+      - name: Jalankan analisis
         id: analysis
         continue-on-error: true
         timeout-minutes: 35
@@ -113,7 +114,7 @@ jobs:
           exit 0
 
       # 2. Rakit laporan ringkas. Status tiap alat HANYA dari berkas laporan yang benar-benar ada.
-      - name: Create Compact Report for Claude
+      - name: Rakit laporan
         id: report
         if: always()
         run: |
@@ -309,7 +310,7 @@ jobs:
           fi
 
           {
-            echo "=== LAPORAN EVALUASI UNTUK CLAUDE ==="
+            echo "=== LAPORAN VIDSIZE ==="
             echo "Proyek: ${{ github.event.repository.name }} · Commit: ${{ github.sha }} · Run: #${{ github.run_number }} · Cabang: ${{ github.ref_name }}"
             echo "Dibuat (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "Gradle exit: ArchUnit=$ARCH_EXIT · Tes=$TESTS_EXIT · SpotBugs=$SPOTBUGS_EXIT · detekt+lintDebug=$STATIC_EXIT"
@@ -348,11 +349,11 @@ jobs:
               echo "--- PERINGATAN KOMPILATOR KOTLIN ---"
               cat report-kwarn.tmp
             fi
-          } > laporan-untuk-claude.txt
+          } > Vidsize-laporan.txt
 
           echo "::notice::$ARCH_SUMMARY · $SARIF_SUMMARY · $DET_SUMMARY · $LINT_SUMMARY · $TESTS_SUMMARY · $KWARN_SUMMARY"
           {
-            echo "### 🔎 Laporan untuk Claude (non-blocking)"
+            echo "### 🔎 Laporan (non-blocking)"
             echo ""
             echo "- $ARCH_SUMMARY"
             echo "- $SARIF_SUMMARY"
@@ -360,33 +361,33 @@ jobs:
             echo "- $LINT_SUMMARY"
             echo "- $TESTS_SUMMARY"
             echo "- $KWARN_SUMMARY"
-            echo "- Artifact: \`Vidsize_laporan-untuk-claude_run${{ github.run_number }}\`"
+            echo "- Artifact: \`Vidsize-laporan-${{ github.run_number }}\`"
           } > banner.md
-          cat laporan-untuk-claude.txt
+          cat Vidsize-laporan.txt
 
       # 2b. Banner ringkasan run (Batch 645): selalu tampil. `banner.md` dari langkah rakit; bila tak ada (langkah rakit gagal di
       #     tengah / dibatalkan) -> banner cadangan NOT VERIFIED (gagal != lulus).
-      - name: Publish report summary (banner)
+      - name: Ringkasan
         if: always()
         run: |
           if [ -s banner.md ]; then
             cat banner.md >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "### 🔎 Laporan untuk Claude (non-blocking)"
+              echo "### 🔎 Laporan (non-blocking)"
               echo ""
               echo "- NOT VERIFIED: banner tidak terbentuk (analisis: ${{ steps.analysis.outcome }}, rakit laporan: ${{ steps.report.outcome }})"
-              echo "- Artifact: \`Vidsize_laporan-untuk-claude_run${{ github.run_number }}\` (mungkin tidak terbentuk)"
+              echo "- Artifact: \`Vidsize-laporan-${{ github.run_number }}\` (mungkin tidak terbentuk)"
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # 3. Artifact resmi GitHub — SATU-SATUNYA output (berkas tunggal .txt; mudah diunduh di HP lalu diunggah ke Claude). Retensi 7 hari
       #    (aturan pipeline; SONIX memakai 14).
-      - name: Upload Report for Claude
+      - name: Unggah laporan
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: Vidsize_laporan-untuk-claude_run${{ github.run_number }}
-          path: laporan-untuk-claude.txt
+          name: Vidsize-laporan-${{ github.run_number }}
+          path: Vidsize-laporan.txt
           retention-days: 7
           if-no-files-found: warn

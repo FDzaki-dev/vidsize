@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 145: refactor UI premium tahap 2 (editor Resizer)
+
+- Keadaan kosong "Pilih video" = bingkai bidik (dipakai Resize, GIF, Kompres).
+- Dok ekspor menampilkan ringkasan potongan, rasio, dan resolusi di atas tombol.
+- Tab pengaturan minimal 48dp + garis penanda aktif; judul seksi bergaris (juga di Ekspor Batch).
+- NOT VERIFIED di CI/HP.
+
 ## Batch 144: rapikan Beranda dari tangkapan layar + temuan run #83
 
 - Synthwave Noir: cakram hanya di kartu utama (dulu menabrak motif kartu alat); kisi tak lagi melintasi baris aksi; latar diredam.
@@ -135,19 +142,3 @@ User (2 Des 2026, setelah v130): "tambahkan opsi lain untuk edit ulang. jangan c
 **Tidak menimpa berkas lama (permintaan user):** tiap pilihan hanya membuka layar tujuan dgn sumber terisi. Ekspor berikutnya tetap memakai nama UUID baru (`resized_/compressed_/gif_<uuid>` di cache), baris MediaStore baru, dan entri Riwayat baru; berkas hasil/sumber sebelumnya hanya dibaca. Lembar menampilkan catatan itu.
 
 **Verifikasi:** detekt 0 (`MainActivity.kt`, konfigurasi proyek); kotlinc parse 0 galat sintaks (galat tanpa-classpath 3459 -> 3551, semuanya `unresolved reference`/inferensi dari kode baru; pola sama dgn Batch 130); kurung seimbang; harness logika `ReeditAction.forKind` + `prefillTrimRange` lulus (10 pemeriksaan). NOT VERIFIED: kompilasi Gradle/Compose, lintDebug, SpotBugs, perilaku di HP.
-
-## Batch 130: Riwayat membuang entri yang salinan Galerinya sudah dihapus app lain
-
-User (2 Des 2026, setelah v129; rekaman layar + log jank): "kenapa tab riwayat masih menyimpan berkas yang sudah terhapus via eksternal app?!!".
-
-**Akar masalah (dari kode + rekaman layar):** `VideoHistoryStore.getAll()` hanya membaca JSON di SharedPreferences dan tak pernah memeriksa berkas. Tiap entri menyimpan `publicUri` (salinan Galeri di Pictures/Movies/VideoResizer) DAN salinan privat di `cacheDir` (`outputFilePath`; pada GIF `thumbnailPath` = berkas yang sama). Menghapus lewat Galeri/pengelola berkas hanya membuang baris MediaStore, jadi kartu tetap tampil (thumbnail terbaca dari salinan privat), tombol "Buka" mengarah ke URI mati (placeholder rusak "1 Jan 1970" di rekaman) dan "Bagikan" memakai URI mati. Selain itu `StudioScreen` memuat daftar sekali (`LaunchedEffect(Unit)`), sehingga kembali dari Galeri pun daftar tak diperbarui.
-
-**Perubahan (2 berkas kode):**
-- `VideoHistoryStore.kt`: `pruneMissingGalleryCopies(context)` membuang entri ber-`publicUri` yang baris MediaStore-nya sudah tak ada (query bawaan juga menyaring item di sampah) atau berkasnya tak bisa dibuka (`FileNotFoundException`), beserta berkas privatnya (hasil + thumbnail). Jawaban ragu (provider tak menjawab, bukan URI `content://`, `SecurityException`/galat lain) = entri dipertahankan. Entri tanpa `publicUri` tak disentuh. `remove(id)` kini memakai `removeAll(ids)` privat; `add`/`removeAll` `@Synchronized`; pemeriksaan lambat berjalan di luar kunci dan penulisan hanya membuang id yang terbukti hilang, supaya entri baru dari ekspor yang selesai di sela tak tertimpa.
-- `MainActivity.kt` (`StudioScreen`): daftar dimuat ulang tiap ON_RESUME (observer lifecycle; observer baru juga menerima event susulan sehingga sekaligus jadi muat awal), didahului pemangkasan di `Dispatchers.IO`; hasil yang sama tak diganti agar kartu tak recompose; id terpilih yang baru dibuang dikeluarkan dari mode pilih.
-
-**Disengaja:** entri tanpa `publicUri` (gagal publish) tak dipangkas walau berkas privatnya hilang; item yang dipulihkan dari sampah Galeri setelah terpangkas tak kembali ke Riwayat.
-
-**Log jank terlampir:** tab STUDIO hanya 1 frame (12,4 md vs tenggat 11,6; gpu 4,3 md), bukan penyebab keluhan. Tab GIF 53/53 frame melewati tenggat (dicatat di PROJECT_STATE Risiko butir 10; tak diubah).
-
-**Verifikasi:** `VideoHistoryStore.kt` dikompilasi penuh terhadap stub Android (kotlinc 0 galat) + 11 pemeriksaan perilaku lulus dgn ContentResolver palsu (baris hilang -> dibuang, FileNotFound -> dibuang, provider null/IAE/SecurityException/skema `file:` -> dipertahankan, tanpa `publicUri` -> dipertahankan, berkas privat entri terbuang terhapus, PFD ditutup, prune kedua idempoten, `add`/`remove`/`deleteWithFiles` tetap benar); detekt 0 (2 berkas, konfigurasi proyek); `MainActivity.kt` kotlinc parse 0 galat sintaks (galat tanpa-classpath 3446 -> 3459, semuanya `unresolved reference`/inferensi dari kode baru); kurung seimbang. NOT VERIFIED: kompilasi Gradle/Compose, SpotBugs, perilaku di HP dgn MediaStore nyata.

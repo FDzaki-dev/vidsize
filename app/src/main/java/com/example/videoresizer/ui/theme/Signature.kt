@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -108,4 +109,54 @@ fun DrawScope.drawHistorySignature(color: Color) {
     drawRoundRect(color.copy(alpha = 0.55f), Offset(step, step), frame, radius, style = stroke)
     drawRoundRect(color.copy(alpha = 0.16f), Offset(0f, step * 2f), frame, radius)
     drawRoundRect(color, Offset(0f, step * 2f), frame, radius, style = stroke)
+}
+
+/** Bingkai bidik: empat sudut siku + garis sepertiga yang samar, membingkai [content] di tengah. */
+@Composable
+fun Viewfinder(color: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier = modifier.drawBehind {
+            val stroke = 2.dp.toPx()
+            val arm = 22.dp.toPx()
+            val inset = stroke / 2f
+            val right = size.width - inset
+            val bottom = size.height - inset
+            drawThirds(color.copy(alpha = 0.12f), 1.dp.toPx())
+            drawCorner(Offset(inset, inset), arm, arm, color, stroke)
+            drawCorner(Offset(right, inset), -arm, arm, color, stroke)
+            drawCorner(Offset(inset, bottom), arm, -arm, color, stroke)
+            drawCorner(Offset(right, bottom), -arm, -arm, color, stroke)
+        },
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+private fun DrawScope.drawThirds(color: Color, stroke: Float) {
+    val w = size.width
+    val h = size.height
+    drawLine(color, Offset(w / 3f, 0f), Offset(w / 3f, h), stroke)
+    drawLine(color, Offset(w * 2f / 3f, 0f), Offset(w * 2f / 3f, h), stroke)
+    drawLine(color, Offset(0f, h / 3f), Offset(w, h / 3f), stroke)
+    drawLine(color, Offset(0f, h * 2f / 3f), Offset(w, h * 2f / 3f), stroke)
+}
+
+private fun DrawScope.drawCorner(origin: Offset, dx: Float, dy: Float, color: Color, stroke: Float) {
+    drawLine(color, origin, Offset(origin.x + dx, origin.y), stroke)
+    drawLine(color, origin, Offset(origin.x, origin.y + dy), stroke)
+}
+
+/** Ringkasan satu baris di atas tombol aksi: kiri = apa yang dipotong, kanan = bentuk keluaran. Membungkus, tak dipotong. */
+@Composable
+fun SummaryLine(start: String, end: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(start, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(
+            end,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurface,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }

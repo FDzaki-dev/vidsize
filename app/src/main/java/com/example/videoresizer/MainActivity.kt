@@ -143,6 +143,8 @@ import com.example.videoresizer.ui.theme.accentGradient
 import com.example.videoresizer.ui.theme.themedShape
 import com.example.videoresizer.ui.theme.RatioStrip
 import com.example.videoresizer.ui.theme.SectionRule
+import com.example.videoresizer.ui.theme.SummaryLine
+import com.example.videoresizer.ui.theme.Viewfinder
 import com.example.videoresizer.ui.theme.drawCompressSignature
 import com.example.videoresizer.ui.theme.drawHistorySignature
 import com.example.videoresizer.ui.theme.depthInset
@@ -2163,6 +2165,14 @@ private fun ResizerScreen(
                             // (sentuhan langsung, secepat skala tekan) menarik bayangan dalam + bibir + pudar gelap DI ATAS gradien.
                             val ctaSource = remember { MutableInteractionSource() }
                             val ctaPress = rememberDepthPress(ctaSource)
+                            val ratioText = if (aspectRatio == AspectRatioOption.ORIGINAL) "Rasio asli" else "Rasio ${aspectRatio.label}"
+                            val sizeText = when {
+                                resolution == ResolutionOption.ORIGINAL -> "resolusi asli"
+                                resolution == ResolutionOption.CUSTOM && customWidth != null && customHeight != null -> "${customWidth}×${customHeight}"
+                                else -> resolution.label
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SummaryLine("Potongan ${formatSeconds(endMs - startMs)}", "$ratioText · $sizeText")
                             Button(
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent),
                                 elevation = null,
@@ -2259,6 +2269,7 @@ private fun ResizerScreen(
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ctaContentColor)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Resize video", color = ctaContentColor)
+                            }
                             }
                         }
                     }
@@ -2475,7 +2486,7 @@ private fun ResizerScreen(
                             )
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Resolusi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                                SectionRule("RESOLUSI")
                                 DepthChipFlow(spacing = 10.dp) {
                                     ResolutionOption.ENTRIES.forEach { option ->
                                         val isSelected = option == resolution
@@ -3343,7 +3354,7 @@ private fun BatchScreen(onBack: () -> Unit) {
 
             if (stage >= 2) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Resolusi", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    SectionRule("RESOLUSI")
                     DepthChipFlow(spacing = 10.dp, cached = true) {
                         ResolutionOption.ENTRIES.forEach { option ->
                             val isSelected = option == resolution
@@ -4307,23 +4318,26 @@ private fun VideoPickerCard(onPickClick: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 36.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .depthRaised(spec, CircleShape, DepthSize.SMALL)
-                    .clip(themedShape(CircleShape))
-                    .background(accentGradient()),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Movie, contentDescription = null, tint = accentContent(), modifier = Modifier.size(34.dp))
+            Viewfinder(color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth().height(148.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .depthRaised(spec, CircleShape, DepthSize.SMALL)
+                        .clip(themedShape(CircleShape))
+                        .background(accentGradient()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Movie, contentDescription = null, tint = accentContent(), modifier = Modifier.size(30.dp))
+                }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text("Pilih video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Ketuk untuk memilih dari Galeri", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Pilih video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Ketuk untuk memilih dari Galeri", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
@@ -4715,9 +4729,11 @@ private fun SettingsTabBar(
                             onSelect(tab)
                         }
                     )
-                    .padding(vertical = 10.dp, horizontal = 2.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = 8.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
+              Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     tab.label,
                     style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
@@ -4727,6 +4743,9 @@ private fun SettingsTabBar(
                     softWrap = false,
                     overflow = TextOverflow.Visible
                 )
+                val indicator = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                Box(modifier = Modifier.size(width = 18.dp, height = 2.dp).background(indicator))
+              }
             }
         }
     }
@@ -4744,7 +4763,7 @@ private fun <T> OptionSection(
 ) {
     val haptic = LocalHapticFeedback.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+        SectionRule(title.uppercase())
         DepthChipFlow(spacing = 10.dp, cached = cachedChips) {
             options.forEach { option ->
                 val isSelected = option == selected

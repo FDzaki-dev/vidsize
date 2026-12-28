@@ -316,15 +316,14 @@ private val BurgundyDepth = DepthSpec(
     sheenAlpha = 0.11f, rimLightAlpha = 0.36f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
 )
 
-// Batch 98: Cosmic Orange — badan ungu antariksa (lebih terang dari latar), sorot = cahaya bintang oranye-amber hangat (bukan
-// putih/biru) supaya tepi atas-kiri terkesan tersinari matahari; bayangan = ungu nyaris-hitam.
-private val CosmicDepth = DepthSpec(
-    bodyHi = Color(0xFF47336A), bodyLo = Color(0xFF2B1E47),
-    wellDark = Color(0xFF150D26), wellLight = Color(0xFF30234F),
-    shadow = Color(0xFF06020E), shadowAlpha = 0.86f,
-    highlight = Color(0xFFFFB674), highlightAlpha = 0.22f,
-    insetShadowAlpha = 0.88f, insetHighlightAlpha = 0.20f,
-    sheenAlpha = 0.11f, rimLightAlpha = 0.36f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
+// Batch 156: Cosmic Dusk — pelat obsidian: cahaya putih dari atas (rim), sumur nyaris void, bayangan sangat pekat.
+private val DuskDepth = DepthSpec(
+    bodyHi = Color(0xFF1A1D33), bodyLo = DuskSurface,
+    wellDark = Color(0xFF040409), wellLight = DuskAbyss,
+    shadow = Color(0xFF020206), shadowAlpha = 0.92f,
+    highlight = Color(0xFFC4B5FD), highlightAlpha = 0.13f,
+    insetShadowAlpha = 0.90f, insetHighlightAlpha = 0.12f,
+    sheenAlpha = 0.04f, rimLightAlpha = 0.22f, rimDarkAlpha = 0.50f, lipDarkAlpha = 0.60f, lipLightAlpha = 0.10f
 )
 
 // Batch 155: Nocturnal Mangrove — latar sangat gelap, jadi badan kartu dibuat jelas lebih terang (air payau) dan tepi
@@ -346,7 +345,7 @@ fun depthSpecFor(style: AppThemeStyle): DepthSpec = when (style) {
     AppThemeStyle.WARM_PAPER -> PaperDepth
     AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassDepth
     AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyDepth
-    AppThemeStyle.COSMIC_ORANGE -> CosmicDepth
+    AppThemeStyle.COSMIC_ORANGE -> DuskDepth
     AppThemeStyle.MIDNIGHT_FOREST -> MangroveDepth
 }
 
@@ -1143,6 +1142,7 @@ fun DepthWell(
 fun accentGradient(): Brush {
     // Synthwave Noir: blok aksen padat (bukan `primary` yang lebih terang untuk teks).
     if (LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_NEON) return SolidColor(SynthwaveAccent)
+    if (LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE) return Brush.verticalGradient(listOf(DuskNebulaHi, DuskNebulaLo))
     val cs = MaterialTheme.colorScheme
     val darkText = cs.onPrimary.luminance() < 0.5f
     val end = if (darkText) lerp(cs.primary, Color.White, 0.28f) else lerp(cs.primary, Color.Black, 0.32f)
@@ -1151,7 +1151,8 @@ fun accentGradient(): Brush {
 
 /** Warna konten di atas [accentGradient] (`onPrimary` tema: gelap di aksen terang seperti biru es, terang di aksen gelap). */
 @Composable
-fun accentContent(): Color = MaterialTheme.colorScheme.onPrimary
+fun accentContent(): Color =
+    if (LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE) Color.White else MaterialTheme.colorScheme.onPrimary
 
 /**
  * Batch 85: saklar neumorfik (pengganti `Switch`). Jalur CEKUNG; isi aksen "menyala" dari kiri sampai kenop; kenop TIMBUL yang
@@ -1379,7 +1380,7 @@ private fun ReliefButtonBase(
     val press = rememberDepthPress(source)
     val contentColor = when {
         !enabled -> colors.onSurface.copy(alpha = 0.38f)
-        kind == ReliefKind.FILLED -> colors.onPrimary
+        kind == ReliefKind.FILLED -> accentContent()
         else -> colors.primary
     }
     val body = when {
@@ -1387,6 +1388,12 @@ private fun ReliefButtonBase(
         !enabled -> colors.onSurface.copy(alpha = 0.12f)
         kind == ReliefKind.FILLED -> colors.primary
         else -> Color.Transparent
+    }
+    // Cosmic Dusk: tombol utama = permukaan nebula bergradien, bukan warna `primary` datar.
+    val fill = if (kind == ReliefKind.FILLED && enabled && LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE) {
+        accentGradient()
+    } else {
+        SolidColor(body)
     }
     val raised = if (kind == ReliefKind.TEXT || !enabled) {
         Modifier
@@ -1399,7 +1406,7 @@ private fun ReliefButtonBase(
             .then(raised)
             .depthPressOverlay(spec, shape, DepthSize.SMALL) { press.value }
             .clip(themedShape(shape))
-            .background(body)
+            .background(fill)
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
             .padding(contentPadding),

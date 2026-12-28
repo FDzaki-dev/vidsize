@@ -101,19 +101,25 @@ val BurgundyInk = Color(0xFF3E0D1B)
 val BurgundyError = Color(0xFFFF9E8F)
 val BurgundyOutline = Color(0xFF7A3548)
 
-// "Cosmic Orange" (Batch 98) — ungu-indigo antariksa pekat berpadu oranye surya + amber: nebula, gerhana, astrolab. Dasar tetap
-// bernada-tengah (aturan Batch 83) supaya kedalaman neumorfik terlihat; kartu = ungu lebih terang dari latar, teks = putih
-// hangat (kontras >= 9:1), `onPrimary` = tinta cokelat-ungu pekat (hero oranye bertinta gelap, kontras ~ 6,8:1).
-val CosmicBackground = Color(0xFF1E1433)
-val CosmicSurface = Color(0xFF2B1F46)
-val CosmicSurfaceVariant = Color(0xFF191027)
-val CosmicOnBackground = Color(0xFFFFF1E2)
-val CosmicOnSurfaceMuted = Color(0xFFD3C2DE)
-val CosmicPrimary = Color(0xFFFF8A2A)
-val CosmicSecondary = Color(0xFFFFC56E)
-val CosmicInk = Color(0xFF2A1205)
-val CosmicError = Color(0xFFFF7B9C)
-val CosmicOutline = Color(0xFF5B4580)
+// "Cosmic Dusk" (Batch 156, menggantikan Cosmic Orange; enum `COSMIC_ORANGE` dipertahankan): void nyaris hitam, permukaan
+// biru malam bertingkat, ungu nebula + amber senja. `DuskNebulaGlow` = `primary` (terbaca sebagai teks/ikon); blok CTA memakai
+// gradien `DuskNebulaHi` -> `DuskNebulaLo` dengan teks putih.
+val DuskVoid = Color(0xFF05050A)
+val DuskAbyss = Color(0xFF0A0B14)
+val DuskSurface = Color(0xFF101222)
+val DuskElevated = Color(0xFF16192E)
+val DuskFloating = Color(0xFF1D213D)
+val DuskNebula = Color(0xFF8B5CF6)
+val DuskNebulaGlow = Color(0xFFA78BFA)
+val DuskNebulaHi = Color(0xFF986DF8)
+val DuskNebulaLo = Color(0xFF7C3AED)
+val DuskAmber = Color(0xFFF59E0B)
+val DuskHorizon = Color(0xFFEC4899)
+val DuskText = Color(0xFFF4F5FA)
+val DuskTextMuted = Color(0xFF9CA3AF)
+val DuskInk = Color(0xFF12082B)
+val DuskError = Color(0xFFEF4444)
+val DuskOutline = Color(0xFF2A2E4A)
 
 // "Nocturnal Mangrove" (Batch 155, menggantikan Midnight Forest; enum `MIDNIGHT_FOREST` dipertahankan): biru laut dalam +
 // hijau lumut malam. Latar -> kartu -> elevated makin terang; teks gading lembut (bukan putih menyilaukan).

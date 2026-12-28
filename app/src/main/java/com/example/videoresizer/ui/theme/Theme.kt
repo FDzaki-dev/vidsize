@@ -159,34 +159,36 @@ private val BurgundyShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp)
 )
 
-// Batch 98: Cosmic Orange. Palet gelap (ungu antariksa + oranye surya); wadah Material opak, makin ke "tinggi" makin terang.
-// primaryContainer = oranye terbakar (teks amber di atasnya), secondaryContainer = ungu nebula.
-private val CosmicColors = darkColorScheme(
-    primary = CosmicPrimary,
-    onPrimary = CosmicInk,
-    primaryContainer = Color(0xFF6A3110),
-    onPrimaryContainer = CosmicSecondary,
-    secondary = CosmicSecondary,
-    onSecondary = CosmicInk,
-    secondaryContainer = Color(0xFF3B2B5E),
-    onSecondaryContainer = CosmicOnBackground,
-    background = CosmicBackground,
-    onBackground = CosmicOnBackground,
-    surface = CosmicSurface,
-    onSurface = CosmicOnBackground,
-    surfaceVariant = CosmicSurfaceVariant,
-    onSurfaceVariant = CosmicOnSurfaceMuted,
-    outline = CosmicOutline,
-    error = CosmicError
-).withContainers(0xFF1A1129, 0xFF231838, 0xFF2B1F46, 0xFF352757, 0xFF403068)
+// Batch 156: Cosmic Dusk (slot COSMIC_ORANGE). Wadah mengikuti tingkat abyss -> base -> elevated -> floating (dialog).
+private val DuskColors = darkColorScheme(
+    primary = DuskNebulaGlow,
+    onPrimary = DuskInk,
+    primaryContainer = Color(0xFF2A1D57),
+    onPrimaryContainer = DuskText,
+    secondary = DuskAmber,
+    onSecondary = DuskInk,
+    secondaryContainer = DuskElevated,
+    onSecondaryContainer = DuskText,
+    tertiary = DuskHorizon,
+    onTertiary = DuskInk,
+    background = DuskVoid,
+    onBackground = DuskText,
+    surface = DuskSurface,
+    onSurface = DuskText,
+    surfaceVariant = DuskAbyss,
+    onSurfaceVariant = DuskTextMuted,
+    outline = DuskOutline,
+    error = DuskError,
+    onError = DuskInk
+).withContainers(0xFF05050A, 0xFF101222, 0xFF16192E, 0xFF1D213D, 0xFF1D213D)
 
-// Lembut seperti planet (radius besar, seragam: gambar kedalaman memakai satu radius per elemen).
-private val CosmicShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp)
+// Radius 6 / 10 / 16 / 24 dp sesuai token Cosmic Dusk.
+private val DuskShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 // Batch 155: Nocturnal Mangrove (slot MIDNIGHT_FOREST). secondary = hijau bakau, teks di atasnya gading; wadah Material opak.
@@ -304,7 +306,7 @@ fun VideoResizerTheme(
         style == AppThemeStyle.WARM_PAPER -> PaperColors
         style == AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassColors
         style == AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyColors
-        style == AppThemeStyle.COSMIC_ORANGE -> CosmicColors
+        style == AppThemeStyle.COSMIC_ORANGE -> DuskColors
         style == AppThemeStyle.MIDNIGHT_FOREST -> MangroveColors
         else -> DarkColors
     }
@@ -313,7 +315,7 @@ fun VideoResizerTheme(
         AppThemeStyle.WARM_PAPER -> PaperShapes
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassShapes
         AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyShapes
-        AppThemeStyle.COSMIC_ORANGE -> CosmicShapes
+        AppThemeStyle.COSMIC_ORANGE -> DuskShapes
         AppThemeStyle.MIDNIGHT_FOREST -> MangroveShapes
         else -> Shapes() // Material3 defaults for LIGHT/DARK — unchanged from before this feature.
     }
@@ -322,7 +324,7 @@ fun VideoResizerTheme(
         AppThemeStyle.WARM_PAPER -> PaperTypography
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassTypography
         AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyTypography
-        AppThemeStyle.COSMIC_ORANGE -> CosmicTypography
+        AppThemeStyle.COSMIC_ORANGE -> DuskTypography
         else -> Typography // unchanged from before this feature.
     }
 

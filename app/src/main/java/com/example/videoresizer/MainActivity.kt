@@ -286,7 +286,7 @@ private fun themeLabel(pref: ThemePreference): String = when (pref) {
     ThemePreference.WARM_PAPER -> "Warm Paper"
     ThemePreference.MIDNIGHT_BLUE_GLASS -> "Midnight Blue Glass"
     ThemePreference.BURGUNDY_OLD_MONEY -> "Burgundy Old Money"
-    ThemePreference.COSMIC_ORANGE -> "Cosmic Orange"
+    ThemePreference.COSMIC_ORANGE -> "Cosmic Dusk"
     ThemePreference.MIDNIGHT_FOREST -> "Nocturnal Mangrove"
 }
 
@@ -1282,7 +1282,7 @@ private fun HomeGemRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // Aksen dipekatkan di tema terang (sama dgn HomeToolCard) supaya ikon tetap terbaca.
     // Batch 94: tema Burgundy Old Money = ikon alat seragam emas tema (aksen pink/teal/ungu per-alat merusak kesan klasik).
-    // Batch 98: Cosmic Orange juga seragam (oranye tema) supaya palet antariksa tetap padu.
+    // Batch 156: Cosmic Dusk (slot COSMIC_ORANGE) juga seragam (ungu nebula tema) supaya palet senja tetap padu.
     // Batch 155: Nocturnal Mangrove (slot MIDNIGHT_FOREST) juga seragam (teal tema) supaya palet muara tetap padu.
     val tint = when {
         LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||

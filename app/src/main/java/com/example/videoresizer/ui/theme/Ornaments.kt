@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -35,7 +36,7 @@ import kotlin.random.Random
  * Batch 83: ornamen khas tiap tema. Semua digambar dengan Canvas (tanpa aset/PNG), deterministik (Random berbenih tetap,
  * jadi posisi tak "berkedip" saat rekomposisi) dan statis (tanpa animasi -> tanpa biaya baterai).
  *  - Latar layar penuh   : [themeBackdrop]   (aurora kaca / horizon grid Synthwave Noir / kertas bergaris / rasi bintang / blob pastel /
- *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / peta bintang astrolab + nebula + gerhana [Batch 98] /
+ *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / senja atmosfer: cahaya nebula + lengkung planet [Batch 156] /
  *                          muara bakau malam: pantulan bulan, kanopi, akar tunjang, riak air, bioluminesensi [Batch 155])
  *  - Motif di tiap kartu : [drawCardOrnament] (dipanggil otomatis oleh DepthCard & permukaan timbul bergaya)
  *  - Seni kartu hero     : [drawHeroArt]
@@ -140,7 +141,7 @@ private fun DrawScope.drawThemeBackdrop(b: ThemeBackdrop) {
         AppThemeStyle.DARK -> darkBackdrop(b.accent, b.accent2)
         AppThemeStyle.LIGHT -> lightBackdrop(b.accent)
         AppThemeStyle.BURGUNDY_OLD_MONEY -> burgundyBackdrop()
-        AppThemeStyle.COSMIC_ORANGE -> cosmicBackdrop()
+        AppThemeStyle.COSMIC_ORANGE -> duskBackdrop()
         AppThemeStyle.MIDNIGHT_FOREST -> mangroveBackdrop()
     }
 }
@@ -569,108 +570,47 @@ private fun DrawScope.burgundyBackdrop() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Batch 98 — Cosmic Orange: "peta bintang & astrolab". Semua vektor Canvas (tanpa aset), statis, deterministik (Random berbenih).
-//  - Latar : gradien antariksa + tiga kabut nebula (oranye surya, ungu, bara) + medan bintang berkilau + astrolab (cincin
-//            konsentris dengan skala derajat) + orbit miring berplanet/berbulan + komet + cincin gerhana + penggaris peta bintang.
-//  - Kartu : orbit dua busur dengan satelit di sudut kanan-bawah + kilau bintang kanan-atas.
-//  - Hero  : planet garis-tinta bercincin (cincin belakang/depan), orbit putus-putus dengan bulan, kilau bintang.
+// Batch 156 — Cosmic Dusk: "senja di tepi atmosfer". Vektor Canvas statis (tanpa aset/animasi/blur), di-bake sekali.
+//  - Latar : void + cahaya elips ungu (atas) dan amber (kanan-atas) + nebula samar + bintang + lengkung planet ber-rim
+//            dengan fajar amber di tepi bawah.
+//  - Kartu : pelat obsidian (kilau atas), bingkai gradien senja 135 derajat, rim atas, dua kilau bintang.
+//  - Hero  : lengkung planet, matahari senja, orbit, dan bintang di atas gradien nebula.
 
-private val CosmicOrange = Color(0xFFFF8A2A)
-private val CosmicAmber = Color(0xFFFFC56E)
-private val CosmicStar = Color(0xFFFFE9CF)
-
-/** Astrolab: lingkaran konsentris [radii] di sekitar [c] + skala derajat (tik tiap 6 derajat, tik panjang tiap 30 derajat) pada cincin [tickRing]. */
-private fun DrawScope.astrolabe(c: Offset, radii: FloatArray, tickRing: Int, color: Color, u: Float) {
-    for (i in radii.indices) {
-        drawCircle(color.copy(alpha = 0.20f - i * 0.04f), radii[i], c, style = Stroke(width = u))
+/** Cahaya elips: pusat [c], jari-jari [rx] x [ry], memudar habis pada 70% jari-jari. */
+private fun DrawScope.duskGlow(c: Offset, rx: Float, ry: Float, color: Color) {
+    scale(1f, ry / rx, pivot = c) {
+        drawCircle(Brush.radialGradient(0f to color, 0.7f to Color.Transparent, center = c, radius = rx), rx, c)
     }
-    val ring = radii[tickRing]
-    val ticks = Path()
-    for (i in 0 until 60) {
-        val a = i * 6f * DEG_TO_RAD
-        val len = if (i % 5 == 0) 9f * u else 4.5f * u
-        ticks.moveTo(c.x + cos(a) * ring, c.y + sin(a) * ring)
-        ticks.lineTo(c.x + cos(a) * (ring + len), c.y + sin(a) * (ring + len))
-    }
-    drawPath(ticks, color.copy(alpha = 0.24f), style = Stroke(width = u))
 }
 
-private fun DrawScope.cosmicBackdrop() {
+private fun DrawScope.duskBackdrop() {
     val w = size.width
     val h = size.height
     val u = 1.dp.toPx()
-    drawRect(Brush.verticalGradient(0f to Color(0xFF2E1B4D), 0.45f to Color(0xFF1E1433), 1f to Color(0xFF0E0720)))
-    // Nebula: oranye surya kanan-atas, ungu kiri-tengah, bara oranye kanan-bawah.
-    orb(Offset(w * 0.86f, h * 0.06f), w * 0.95f, CosmicOrange, 0.24f)
-    orb(Offset(w * 0.02f, h * 0.44f), w * 0.75f, Color(0xFFA24DFF), 0.20f)
-    orb(Offset(w * 0.90f, h * 0.94f), w * 0.95f, Color(0xFFFF5A1F), 0.26f)
-    // Medan bintang: titik redup/terang/amber + kilau empat-arah (satu Path).
-    val rnd = Random(21)
-    roundDots(scatter(rnd, 70, w, h), CosmicStar.copy(alpha = 0.34f), 1.3f * u)
-    roundDots(scatter(rnd, 26, w, h), CosmicStar.copy(alpha = 0.62f), 2f * u)
-    roundDots(scatter(rnd, 16, w, h), CosmicAmber.copy(alpha = 0.55f), 2.2f * u)
+    duskGlow(Offset(w * 0.50f, -h * 0.10f), w * 0.80f, h * 0.50f, DuskNebula.copy(alpha = 0.18f))
+    duskGlow(Offset(w * 0.85f, h * 0.10f), w * 0.60f, h * 0.40f, DuskAmber.copy(alpha = 0.08f))
+    duskGlow(Offset(0f, h * 0.55f), w * 0.70f, h * 0.22f, DuskHorizon.copy(alpha = 0.05f))
+    val rnd = Random(56)
+    roundDots(scatter(rnd, 60, w, h * 0.80f), DuskText.copy(alpha = 0.20f), 1.2f * u)
+    roundDots(scatter(rnd, 16, w, h * 0.60f), DuskText.copy(alpha = 0.48f), 1.8f * u)
     val glints = Path()
-    repeat(9) { glints.addStar4(Offset(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.85f), (4f + rnd.nextFloat() * 4f) * u) }
-    drawPath(glints, CosmicStar.copy(alpha = 0.55f), style = Fill)
-    // Gerhana (hanya cincin + sabit terang, tanpa piringan gelap supaya tombol header tetap jelas) di kanan-atas.
-    val ec = Offset(w * 0.90f, h * 0.05f)
-    val er = w * 0.13f
-    orb(ec, er * 2.4f, CosmicOrange, 0.20f)
-    drawCircle(CosmicOrange.copy(alpha = 0.40f), er, ec, style = Stroke(width = 1.2f * u))
-    drawCircle(CosmicOrange.copy(alpha = 0.14f), er * 1.35f, ec, style = Stroke(width = u))
-    drawArc(
-        CosmicAmber.copy(alpha = 0.85f), -155f, 95f, false, Offset(ec.x - er, ec.y - er), Size(2f * er, 2f * er),
-        style = Stroke(width = 3f * u, cap = StrokeCap.Round)
+    repeat(5) { glints.addStar4(Offset(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.55f), (3f + rnd.nextFloat() * 3f) * u) }
+    drawPath(glints, DuskNebulaGlow.copy(alpha = 0.55f), style = Fill)
+    // Lengkung planet: lingkaran raksasa di bawah layar, rim ungu, fajar amber di satu titik tepinya.
+    val radius = w * 1.60f
+    val center = Offset(w * 0.38f, h * 0.88f + radius)
+    drawCircle(
+        Brush.radialGradient(0.90f to Color.Transparent, 1f to DuskNebula.copy(alpha = 0.20f), center = center, radius = radius * 1.04f),
+        radius * 1.04f, center
     )
-    // Astrolab raksasa di kanan-bawah + orbit miring berplanet dan berbulan.
-    val ac = Offset(w * 0.88f, h * 0.90f)
-    astrolabe(ac, floatArrayOf(w * 0.22f, w * 0.34f, w * 0.50f, w * 0.70f), 2, CosmicOrange, u)
-    rotate(-24f, pivot = ac) {
-        val orx = w * 0.62f
-        val ory = w * 0.20f
-        drawOval(CosmicOrange.copy(alpha = 0.26f), Offset(ac.x - orx, ac.y - ory), Size(2f * orx, 2f * ory), style = Stroke(width = u))
-        val t1 = 215f * DEG_TO_RAD
-        val planet = Offset(ac.x + orx * cos(t1), ac.y + ory * sin(t1))
-        orb(planet, 18f * u, CosmicOrange, 0.55f)
-        drawCircle(CosmicOrange, 5f * u, planet)
-        val t2 = 250f * DEG_TO_RAD
-        drawCircle(CosmicStar.copy(alpha = 0.85f), 2.4f * u, Offset(ac.x + orx * cos(t2), ac.y + ory * sin(t2)))
-    }
-    // Komet: ekor memudar ke kepala amber di kiri-bawah.
-    val tail = Offset(w * 0.05f, h * 0.70f)
-    val head = Offset(w * 0.34f, h * 0.79f)
-    drawLine(
-        Brush.linearGradient(listOf(Color.Transparent, CosmicAmber.copy(alpha = 0.75f)), start = tail, end = head),
-        tail, head, 2f * u, StrokeCap.Round
-    )
-    orb(head, 14f * u, CosmicAmber, 0.50f)
-    drawCircle(CosmicStar, 2.6f * u, head)
-    drawRect(
-        Brush.radialGradient(
-            0f to Color.Transparent,
-            0.35f to Color.Transparent,
-            1f to Color(0xFF07030F).copy(alpha = 0.55f),
-            center = Offset(w / 2f, h * 0.40f),
-            radius = maxOf(w, h) * 0.85f
-        )
-    )
-    // Penggaris peta bintang di tepi atas/bawah (tik panjang tiap 5).
-    val ruler = Path()
-    var px = 0f
-    var i = 0
-    while (px <= w) {
-        val len = if (i % 5 == 0) 7f * u else 3.5f * u
-        ruler.moveTo(px, 6f * u)
-        ruler.lineTo(px, 6f * u + len)
-        ruler.moveTo(px, h - 6f * u)
-        ruler.lineTo(px, h - 6f * u - len)
-        px += 12f * u
-        i++
-    }
-    drawPath(ruler, CosmicOrange.copy(alpha = 0.16f), style = Stroke(width = u))
+    drawCircle(DuskAbyss, radius, center)
+    drawCircle(DuskNebulaGlow.copy(alpha = 0.32f), radius, center, style = Stroke(width = 1.2f * u))
+    val angle = -80f * DEG_TO_RAD
+    val dawn = Offset(center.x + radius * cos(angle), center.y + radius * sin(angle))
+    duskGlow(dawn, w * 0.34f, w * 0.14f, DuskAmber.copy(alpha = 0.34f))
+    drawCircle(DuskText.copy(alpha = 0.80f), 1.8f * u, dawn)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 // Batch 155 — Nocturnal Mangrove: "muara bakau malam". Vektor Canvas statis (tanpa aset/animasi), di-bake sekali.
 //  - Latar : gradien laut dalam + pantulan bulan + kanopi kiri-atas + akar bakau dua sudut bawah + riak air + bioluminesensi.
 //  - Kartu : garis tepi gradien teal -> kabut -> daun + akar mungil kanan-bawah.
@@ -822,20 +762,21 @@ internal fun DrawScope.drawCardOrnament(style: AppThemeStyle, accent: Color, r: 
                 fleurDeLis(Offset(w - 26f * u, 28f * u), 8f * u, gold.copy(alpha = 0.40f))
             }
             AppThemeStyle.COSMIC_ORANGE -> {
-                // Orbit dua busur + satelit di sudut kanan-bawah; kilau bintang kecil di kanan-atas.
-                val orange = if (accent == Color.Unspecified) CosmicOrange else accent
-                val oc = Offset(w, h)
-                drawCircle(orange.copy(alpha = 0.18f), 26f * u, oc, style = Stroke(width = u))
-                drawCircle(orange.copy(alpha = 0.11f), 44f * u, oc, style = Stroke(width = u))
-                val sa = -132f * DEG_TO_RAD
-                val sat = Offset(oc.x + cos(sa) * 44f * u, oc.y + sin(sa) * 44f * u)
-                drawCircle(orange.copy(alpha = 0.22f), 6f * u, sat)
-                drawCircle(orange.copy(alpha = 0.85f), 2.4f * u, sat)
+                val violet = if (accent == Color.Unspecified) DuskNebulaGlow else accent
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.04f), Color.Transparent), startY = 0f, endY = h),
+                    size = size
+                )
+                val edge = Brush.linearGradient(
+                    0f to violet.copy(alpha = 0.40f), 0.5f to DuskAmber.copy(alpha = 0.15f), 1f to Color.White.copy(alpha = 0.04f),
+                    start = Offset.Zero, end = Offset(w, h)
+                )
+                drawRoundRect(edge, Offset(0.5f * u, 0.5f * u), Size(w - u, h - u), CornerRadius(r), style = Stroke(width = u))
+                drawLine(Color.White.copy(alpha = 0.14f), Offset(r, 1.5f * u), Offset(w - r, 1.5f * u), u)
                 val glints = Path()
-                glints.addStar4(Offset(w - 22f * u, 22f * u), 6f * u)
-                glints.addStar4(Offset(w - 40f * u, 36f * u), 3f * u)
-                drawPath(glints, CosmicStar.copy(alpha = 0.55f), style = Fill)
-                roundDots(listOf(Offset(w - 14f * u, 40f * u), Offset(w - 52f * u, 18f * u)), CosmicStar.copy(alpha = 0.35f), 1.6f * u)
+                glints.addStar4(Offset(w - 20f * u, 20f * u), 4.5f * u)
+                glints.addStar4(Offset(w - 34f * u, 31f * u), 2.4f * u)
+                drawPath(glints, violet.copy(alpha = 0.45f), style = Fill)
             }
             AppThemeStyle.MIDNIGHT_FOREST -> {
                 val teal = if (accent == Color.Unspecified) MangroveTeal else accent
@@ -927,32 +868,22 @@ fun DrawScope.drawHeroArt(style: AppThemeStyle) {
             drawPath(glints, ink.copy(alpha = 0.40f), style = Fill)
         }
         AppThemeStyle.COSMIC_ORANGE -> {
-            // Hero = oranye (gradien aksen) -> seni garis dgn TINTA cokelat-ungu: planet bercincin, orbit putus-putus + bulan, kilau bintang.
-            val ink = CosmicInk
-            val pc = Offset(w - 64f * u, 54f * u)
-            val pr = 24f * u
-            rotate(-22f, pivot = pc) {
-                drawOval(
-                    ink.copy(alpha = 0.28f), Offset(pc.x - 66f * u, pc.y - 20f * u), Size(132f * u, 40f * u),
-                    style = Stroke(width = u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * u, 4f * u)))
-                )
-                val moon = 20f * DEG_TO_RAD
-                drawCircle(ink.copy(alpha = 0.75f), 3.6f * u, Offset(pc.x + 66f * u * cos(moon), pc.y + 20f * u * sin(moon)))
-                // Cincin belakang (setengah atas), lalu planet, lalu cincin depan (setengah bawah).
-                drawArc(ink.copy(alpha = 0.80f), 180f, 180f, false, Offset(pc.x - 46f * u, pc.y - 11f * u), Size(92f * u, 22f * u), style = Stroke(width = 2.4f * u))
-                drawCircle(ink.copy(alpha = 0.16f), pr, pc)
-                clipPath(Path().apply { addOval(Rect(pc, pr)) }) {
-                    for (k in -2..2) drawLine(ink.copy(alpha = 0.26f), Offset(pc.x - pr, pc.y + k * 8f * u), Offset(pc.x + pr, pc.y + k * 8f * u), 1.2f * u)
-                }
-                drawCircle(ink.copy(alpha = 0.85f), pr, pc, style = Stroke(width = 1.6f * u))
-                drawArc(ink.copy(alpha = 0.85f), 0f, 180f, false, Offset(pc.x - 46f * u, pc.y - 11f * u), Size(92f * u, 22f * u), style = Stroke(width = 2.4f * u))
+            val sun = Offset(w - 58f * u, 52f * u)
+            duskGlow(sun, 54f * u, 54f * u, DuskAmber.copy(alpha = 0.60f))
+            drawCircle(DuskAmber.copy(alpha = 0.90f), 13f * u, sun)
+            rotate(-18f, pivot = sun) {
+                drawOval(c.copy(alpha = 0.30f), Offset(sun.x - 44f * u, sun.y - 14f * u), Size(88f * u, 28f * u), style = Stroke(width = u))
+                drawCircle(c.copy(alpha = 0.85f), 2.6f * u, Offset(sun.x - 44f * u, sun.y))
             }
+            val planet = Offset(w * 0.86f, h + w * 0.34f - 30f * u)
+            drawCircle(DuskInk.copy(alpha = 0.34f), w * 0.34f, planet)
+            drawCircle(c.copy(alpha = 0.34f), w * 0.34f, planet, style = Stroke(width = 1.4f * u))
+            drawCircle(c.copy(alpha = 0.14f), w * 0.34f + 9f * u, planet, style = Stroke(width = u))
             val glints = Path()
             glints.addStar4(Offset(w * 0.58f, 26f * u), 5f * u)
-            glints.addStar4(Offset(w - 22f * u, h - 38f * u), 7f * u)
-            glints.addStar4(Offset(w * 0.46f, h - 30f * u), 4f * u)
-            drawPath(glints, ink.copy(alpha = 0.42f), style = Fill)
-            roundDots(listOf(Offset(w * 0.70f, h - 24f * u), Offset(w - 52f * u, h - 56f * u), Offset(w * 0.52f, 46f * u)), ink.copy(alpha = 0.40f), 2f * u)
+            glints.addStar4(Offset(w * 0.50f, h - 30f * u), 3.5f * u)
+            drawPath(glints, c.copy(alpha = 0.55f), style = Fill)
+            roundDots(listOf(Offset(w * 0.66f, h * 0.42f), Offset(w * 0.73f, 18f * u)), c.copy(alpha = 0.45f), 2f * u)
         }
         AppThemeStyle.MIDNIGHT_FOREST -> {
             val ink = MangroveInk

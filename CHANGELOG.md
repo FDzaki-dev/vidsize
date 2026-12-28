@@ -1,5 +1,10 @@
 # Changelog
 
+## Batch 156: tema Cosmic Dusk
+
+- Cosmic Orange diganti Cosmic Dusk (palet, tipografi, radius, latar, kartu, hero, tombol utama bergradien); pilihan tersimpan tetap berlaku.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 155: tema Nocturnal Mangrove; warning Node 20
 
 - Midnight Forest diganti Nocturnal Mangrove (palet, latar, kartu, hero, kedalaman, radius); pilihan tersimpan tetap berlaku.
@@ -87,9 +92,3 @@
 - Relief keras tanpa blur (3 lapis ekstrusi, lekuk bergaris tegas); ornamen horizon grid terukir + cakram surya terbelah.
 - Enum `MIDNIGHT_NEON` dipertahankan: pilihan tema tersimpan tetap berlaku.
 - 6 berkas kode: tema tersebar di warna, bentuk, huruf, kedalaman, ornamen, label. NOT VERIFIED di CI/HP.
-
-## Batch 141: pratinjau tema proporsional + temuan run #80
-
-- Pratinjau = miniatur Beranda berskala (teks, radius, ornamen ikut mengecil); tinggi kartu seragam; latar panel polos.
-- Kisi lazy diganti kisi biasa (menghilangkan 4 EI_EXPOSE_REP2 `LazyGridDsl.kt`); 2 NP `$composer` `ThemeScreen.kt` disaring.
-- NOT VERIFIED di CI/HP.

@@ -1,11 +1,17 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 167**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 169**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 167]
+## [RESUME POINT — Batch 169]
+FEAT overlay mundur/maju 5 dtk + notifikasi geser; pindah entri = panah di bilah atas + notifikasi (user 28 Des 2026, koreksi v168) -> SELESAI di ZIP v169, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek tombol, ketuk ganda, ketuk beruntun, usap antar-entri, GIF, font besar (tanggal boleh membungkus). GOTCHA: "previous/next" versi user = lompat waktu, BUKAN pindah video.
+
+## Sebelumnya (Batch 168)
+FEAT overlay sebelumnya/berikutnya (user 28 Des 2026; slider usap dikonfirmasi user sesuai) -> SELESAI di ZIP v168, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek pindah entri, ujung daftar, GIF, ketuk beruntun, auto-sembunyi. GOTCHA: `NeighborButtons` di lapisan penampil, celah tengah = ukuran tombol jeda (72dp).
+
+## Sebelumnya (Batch 167)
 BUG build rilis v166 gagal (run 193: `Unresolved reference: ThinSlider`) + nama log diseragamkan (user 28 Des 2026) -> SELESAI di ZIP v167, NOT VERIFIED -> NEXT: push; build harus hijau; cek usap kecerahan/volume di HP. GOTCHA: nama artifact satu sumber `.github/scripts/label.sh [report|log]`; setelah memotong blok kode, periksa semua pemanggil masih punya definisi (sandbox tanpa kompilator).
 
 ## Sebelumnya (Batch 166)

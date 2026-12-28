@@ -1,5 +1,17 @@
 # Changelog
 
+## Batch 169: lompat 5 detik + notifikasi
+
+- Tombol di samping jeda = mundur/maju 5 dtk dengan notifikasi geser (dijumlahkan bila beruntun; juga untuk ketuk ganda).
+- Pindah entri: panah di samping penghitung + notifikasi arah (juga saat usap).
+- Perbaiki lompat ke 0 bila durasi belum terbaca saat kontrol tersembunyi.
+- NOT VERIFIED di CI/HP.
+
+## Batch 168: tombol sebelumnya/berikutnya
+
+- Penampil Riwayat: overlay sebelumnya/berikutnya mengapit tombol jeda (juga pada GIF); ikut fade bersama kontrol.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 167: perbaiki build + nama log seragam
 
 - Kembalikan `ThinSlider` yang terhapus di Batch 166 (build gagal run 193).
@@ -76,15 +88,4 @@
 
 - Midnight Forest diganti Nocturnal Mangrove (palet, latar, kartu, hero, kedalaman, radius); pilihan tersimpan tetap berlaku.
 - CI: `actions/download-artifact` v5 -> v7 (Node 24).
-- NOT VERIFIED di CI/HP.
-
-## Batch 154: mesin relief menggantikan riak; thumbnail hitam
-
-- Riak bawaan dimatikan; semua tombol, menu, dan area ketuk kini cekung saat ditekan.
-- Riwayat: thumbnail hitam diganti bingkai tengah hasil (entri lama ikut).
-- NOT VERIFIED di CI/HP.
-
-## Batch 153: refactor UI premium tahap 5 (panel Tema)
-
-- Miniatur tiap tema kini meniru Beranda baru (bingkai rasio, kepala seksi, motif kartu).
 - NOT VERIFIED di CI/HP.

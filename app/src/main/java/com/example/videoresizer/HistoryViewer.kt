@@ -43,13 +43,44 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import com.example.videoresizer.ui.theme.ReliefIconButton
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.exoplayer.SeekParameters
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+
+private const val CONTROLS_TIMEOUT_MS = 3000L
+private const val POSITION_POLL_MS = 100L
+private const val SKIP_MS = 5000L
 
 /** Aksi satu entri Riwayat; satu sumber untuk kartu daftar, ubin grid, dan pratinjau layar penuh. */
 internal class HistoryEntryActions(
@@ -79,67 +110,132 @@ internal fun HistoryViewer(
     }
     val initialPage = remember { entries.indexOfFirst { it.id == startId }.coerceAtLeast(0) }
     val pagerState = rememberPagerState(initialPage = initialPage) { entries.size }
+    var chrome by remember { mutableStateOf(true) }
+    var muted by remember { mutableStateOf(false) }
+    var bottomBarPx by remember { mutableIntStateOf(0) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        ViewerWindow()
-        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-            val current = entries[pagerState.currentPage.coerceIn(0, entries.lastIndex)]
-            ViewerTopBar(current.createdAt, onDismiss)
+        ViewerWindow(barsVisible = chrome)
+        val bottomBarHeight = with(LocalDensity.current) { bottomBarPx.toDp() }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val index = pagerState.currentPage.coerceIn(0, entries.lastIndex)
+            val current = entries[index]
             HorizontalPager(
                 state = pagerState,
                 key = { entries.getOrNull(it)?.id ?: it },
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                pageSpacing = 16.dp,
+                modifier = Modifier.fillMaxSize()
             ) { page ->
                 val entry = entries.getOrNull(page) ?: return@HorizontalPager
-                ViewerPage(entry, thumbnailFor(entry.id), active = page == pagerState.settledPage)
+                ViewerPage(
+                    entry = entry,
+                    thumbnail = thumbnailFor(entry.id),
+                    active = page == pagerState.settledPage,
+                    state = PageState(chrome, muted, bottomBarHeight, { chrome = it }, { muted = it })
+                )
             }
-            ViewerBottomBar(actionsFor(current))
+            Chrome(visible = chrome, modifier = Modifier.align(Alignment.TopCenter)) {
+                ViewerTopBar(current.createdAt, "${index + 1} / ${entries.size}", onDismiss)
+            }
+            Chrome(visible = chrome, modifier = Modifier.align(Alignment.BottomCenter)) {
+                ViewerBottomBar(actionsFor(current), Modifier.onSizeChanged { bottomBarPx = it.height })
+            }
         }
+    }
+}
+
+/** Keadaan tampilan yang dibagi penampil ke halaman aktif. */
+private class PageState(
+    val chrome: Boolean,
+    val muted: Boolean,
+    val bottomInset: Dp,
+    val onChrome: (Boolean) -> Unit,
+    val onMuted: (Boolean) -> Unit
+)
+
+@Composable
+private fun Chrome(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+        content()
+    }
+}
+
+/** Waktu gaya jam ("0:07", "12:30", "1:02:09"). */
+internal fun clockLabel(ms: Long): String {
+    val total = (ms.coerceAtLeast(0L) + 500L) / 1000L
+    val hours = total / 3600
+    val minutes = total / 60 % 60
+    val seconds = (total % 60).toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$seconds" else "$minutes:$seconds"
+}
+
+/** "Hari ini", "Kemarin", atau tanggal lengkap; dipakai judul bagian grid dan bilah atas penampil. */
+internal fun historyDayLabel(createdAt: Long): String {
+    val zone = ZoneId.systemDefault()
+    val day = Instant.ofEpochMilli(createdAt).atZone(zone).toLocalDate()
+    val today = LocalDate.now(zone)
+    return when (day) {
+        today -> "Hari ini"
+        today.minusDays(1) -> "Kemarin"
+        else -> day.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("id", "ID")))
     }
 }
 
 /** Jendela dialog selebar layar, hitam, dengan ikon status terang. */
 @Composable
-private fun ViewerWindow() {
+private fun ViewerWindow(barsVisible: Boolean) {
     val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.parent as? DialogWindowProvider)?.window
+    val window = (view.parent as? DialogWindowProvider)?.window
+    val controller = remember(window) { window?.let { WindowCompat.getInsetsController(it, view) } }
+    DisposableEffect(window) {
         window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
         window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
-        window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = false }
+        controller?.isAppearanceLightStatusBars = false
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         onDispose { }
     }
-}
-
-@Composable
-private fun ViewerTopBar(createdAt: Long, onBack: () -> Unit) {
-    val locale = remember { Locale("id", "ID") }
-    val date = remember(createdAt) { SimpleDateFormat("d MMM yyyy", locale).format(Date(createdAt)) }
-    val time = remember(createdAt) { SimpleDateFormat("HH:mm", locale).format(Date(createdAt)) }
-    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onBack)
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(date, color = Color.White, style = MaterialTheme.typography.titleSmall)
-            Text(time, color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
-        }
+    LaunchedEffect(barsVisible) {
+        val bars = WindowInsetsCompat.Type.systemBars()
+        if (barsVisible) controller?.show(bars) else controller?.hide(bars)
     }
 }
 
+private val TopScrim = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
+private val BottomScrim = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)))
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ViewerBottomBar(actions: HistoryEntryActions) {
-    var menuOpen by remember { mutableStateOf(false) }
+private fun ViewerTopBar(createdAt: Long, counter: String, onBack: () -> Unit) {
+    val day = remember(createdAt) { historyDayLabel(createdAt) }
+    val time = remember(createdAt) { SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(createdAt)) }
     Row(
-        Modifier.fillMaxWidth().padding(8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.fillMaxWidth().background(TopScrim).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BarButton(Icons.Filled.Share, "Bagikan", actions.onShare)
-        BarButton(Icons.Filled.Edit, "Edit ulang", actions.onEditAgain)
-        BarButton(Icons.Filled.Delete, "Hapus", actions.onDelete)
-        Box {
-            BarButton(Icons.Filled.MoreVert, "Lainnya") { menuOpen = true }
+        BarButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onClick = onBack)
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(day, color = Color.White, style = MaterialTheme.typography.titleSmall)
+            Text(time, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall)
+        }
+        Text(counter, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ViewerBottomBar(actions: HistoryEntryActions, modifier: Modifier = Modifier) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().background(BottomScrim).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        BarAction(Icons.Filled.Share, "Bagikan", Modifier.weight(1f), actions.onShare)
+        BarAction(Icons.Filled.Edit, "Edit ulang", Modifier.weight(1f), actions.onEditAgain)
+        BarAction(Icons.Filled.Delete, "Hapus", Modifier.weight(1f), actions.onDelete)
+        Box(Modifier.weight(1f)) {
+            BarAction(Icons.Filled.MoreVert, "Lainnya", Modifier.fillMaxWidth()) { menuOpen = true }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 actions.onOpenInGallery?.let { open ->
                     MenuRow(Icons.Filled.PhotoLibrary, "Buka di Galeri") { menuOpen = false; open() }
@@ -152,8 +248,35 @@ private fun ViewerBottomBar(actions: HistoryEntryActions) {
 }
 
 @Composable
-private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    ReliefIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+private fun BarAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = label, role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .heightIn(min = 56.dp)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Text(label, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        modifier = modifier.size(48.dp)
+    ) {
         Icon(icon, contentDescription = label, tint = Color.White)
     }
 }
@@ -164,7 +287,7 @@ private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ViewerPage(entry: VideoHistoryEntry, thumbnail: Bitmap?, active: Boolean) {
+private fun ViewerPage(entry: VideoHistoryEntry, thumbnail: Bitmap?, active: Boolean, state: PageState) {
     // Berkas privat dulu (cepat); salinan Galeri bila cache sudah dibersihkan.
     val uri by produceState<Uri?>(initialValue = null, entry.id) {
         value = withContext(Dispatchers.IO) {
@@ -172,11 +295,15 @@ private fun ViewerPage(entry: VideoHistoryEntry, thumbnail: Bitmap?, active: Boo
             if (file.isFile && file.length() > 0L) Uri.fromFile(file) else entry.publicUri?.let { Uri.parse(it) }
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val latest by rememberUpdatedState(state)
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { latest.onChrome(!latest.chrome) }) },
+        contentAlignment = Alignment.Center
+    ) {
         val source = uri
         when {
             active && source != null && entry.kind.startsWith("GIF") -> GifPage(source)
-            active && source != null -> VideoPage(source)
+            active && source != null -> VideoPage(source, state)
             thumbnail != null -> Image(
                 bitmap = remember(thumbnail) { thumbnail.asImageBitmap() },
                 contentDescription = null,
@@ -210,7 +337,7 @@ private fun GifPage(uri: Uri) {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun VideoPage(uri: Uri) {
+private fun VideoPage(uri: Uri, state: PageState) {
     val context = LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -221,6 +348,9 @@ private fun VideoPage(uri: Uri) {
         }
     }
     var playing by remember(uri) { mutableStateOf(true) }
+    var scrubbing by remember(uri) { mutableStateOf(false) }
+    var positionMs by remember(uri) { mutableLongStateOf(0L) }
+    var durationMs by remember(uri) { mutableLongStateOf(0L) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(player, owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -235,6 +365,36 @@ private fun VideoPage(uri: Uri) {
             player.release()
         }
     }
+    LaunchedEffect(player, state.muted) { player.volume = if (state.muted) 0f else 1f }
+    // Posisi hanya dipantau selama kontrol terlihat.
+    LaunchedEffect(player, state.chrome, playing) {
+        do {
+            durationMs = player.duration.coerceAtLeast(0L)
+            if (!scrubbing) positionMs = player.currentPosition
+            delay(POSITION_POLL_MS)
+        } while (state.chrome && (playing || durationMs == 0L))
+    }
+    val touchExploration = remember {
+        context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+    }
+    LaunchedEffect(state.chrome, playing, scrubbing) {
+        if (state.chrome && playing && !scrubbing && !touchExploration) {
+            delay(CONTROLS_TIMEOUT_MS)
+            state.onChrome(false)
+        }
+    }
+
+    fun seekTo(ms: Long, exact: Boolean) {
+        player.setSeekParameters(if (exact) SeekParameters.EXACT else SeekParameters.CLOSEST_SYNC)
+        positionMs = ms.coerceIn(0L, durationMs)
+        player.seekTo(positionMs)
+    }
+    fun togglePlay() {
+        playing = !playing
+        player.playWhenReady = playing
+    }
+
+    val latest by rememberUpdatedState(state)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         key(player) {
             AndroidView(
@@ -242,23 +402,81 @@ private fun VideoPage(uri: Uri) {
                 modifier = Modifier.fillMaxSize()
             )
         }
+        // Ketuk = tampil/sembunyi kontrol; ketuk ganda kiri/kanan = lompat 5 detik.
         Box(
-            Modifier.fillMaxSize().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = if (playing) "Jeda" else "Putar"
-            ) {
-                playing = !playing
-                player.playWhenReady = playing
+            Modifier.fillMaxSize().pointerInput(player) {
+                detectTapGestures(
+                    onTap = { latest.onChrome(!latest.chrome) },
+                    onDoubleTap = { offset ->
+                        val step = if (offset.x < size.width / 2) -SKIP_MS else SKIP_MS
+                        seekTo(player.currentPosition + step, exact = true)
+                    }
+                )
             }
         )
-        if (!playing) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(12.dp).size(40.dp)
+        Chrome(visible = state.chrome) {
+            IconButton(
+                onClick = { togglePlay() },
+                modifier = Modifier.size(72.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape)
+            ) {
+                Icon(
+                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (playing) "Jeda" else "Putar",
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+        }
+        Chrome(visible = state.chrome, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = state.bottomInset)) {
+            Timeline(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                muted = state.muted,
+                onMute = { state.onMuted(!state.muted) },
+                onScrub = { scrubbing = true; seekTo(it, exact = false) },
+                onScrubEnd = { seekTo(positionMs, exact = true); scrubbing = false }
             )
         }
+    }
+}
+
+/** Bilah geser waktu: posisi, garis tipis bertombol bulat, durasi, dan bisukan. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Timeline(
+    positionMs: Long,
+    durationMs: Long,
+    muted: Boolean,
+    onMute: () -> Unit,
+    onScrub: (Long) -> Unit,
+    onScrubEnd: () -> Unit
+) {
+    val total = durationMs.coerceAtLeast(1L).toFloat()
+    val fraction = (positionMs / total).coerceIn(0f, 1f)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(clockLabel(positionMs), color = Color.White, style = MaterialTheme.typography.labelMedium)
+        Slider(
+            value = fraction,
+            onValueChange = { onScrub((it * total).toLong()) },
+            onValueChangeFinished = onScrubEnd,
+            enabled = durationMs > 0L,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Geser waktu video" },
+            thumb = { Box(Modifier.size(14.dp).background(Color.White, CircleShape)) },
+            track = {
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f))) {
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Color.White))
+                }
+            }
+        )
+        Text(clockLabel(durationMs), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+        BarButton(
+            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            if (muted) "Bunyikan" else "Bisukan",
+            onClick = onMute
+        )
     }
 }

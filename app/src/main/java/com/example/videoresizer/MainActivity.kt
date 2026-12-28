@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -666,6 +665,7 @@ private const val FILMSTRIP_FRAMES = 8
 private const val KEY_HISTORY_GRID = "history_grid_mode"
 private const val HISTORY_TILE_MIN_DP = 112
 private const val HISTORY_THUMB_PX = 360
+private val TileLabelShadow = androidx.compose.ui.graphics.Shadow(color = Color.Black, blurRadius = 6f)
 private const val IOS_POP_MS = 360
 private const val LOG_TAG = "VidsizeMain"
 private const val GOVERNOR_WINDOW = 120
@@ -5160,12 +5160,28 @@ private fun StudioScreen(
     val studioGridState = rememberLazyGridState()
     val historyPrefs = remember { context.getSharedPreferences("video_resizer_prefs", android.content.Context.MODE_PRIVATE) }
     var gridMode by remember { mutableStateOf(historyPrefs.getBoolean(KEY_HISTORY_GRID, false)) }
+    // Isi grid: judul tanggal (String) diikuti entri hari itu; daftar sudah terurut terbaru dulu.
+    val gridRows: List<Any> = remember(entries) {
+        entries.groupBy { historyDayLabel(it.createdAt) }.flatMap { (day, items) -> listOf<Any>(day) + items }
+    }
     fun toggleGridMode() {
-        val index = if (gridMode) studioGridState.firstVisibleItemIndex else studioListState.firstVisibleItemIndex
+        // Entri teratas tetap sama setelah beralih; dicocokkan lewat id karena grid punya judul tanggal tambahan.
+        val visible = if (gridMode) {
+            studioGridState.layoutInfo.visibleItemsInfo.map { it.key }
+        } else {
+            studioListState.layoutInfo.visibleItemsInfo.map { it.key }
+        }
+        val anchor = entries.firstOrNull { it.id in visible }
+        val atTop = "header" in visible || anchor == null || anchor == entries.firstOrNull()
         gridMode = !gridMode
         historyPrefs.edit().putBoolean(KEY_HISTORY_GRID, gridMode).apply()
-        // Entri teratas tetap sama setelah beralih tampilan (indeks 0 = header di kedua tampilan).
-        scope.launch { if (gridMode) studioGridState.scrollToItem(index) else studioListState.scrollToItem(index) }
+        scope.launch {
+            if (gridMode) {
+                studioGridState.scrollToItem(if (atTop) 0 else gridRows.indexOf(anchor as Any).coerceAtLeast(0))
+            } else {
+                studioListState.scrollToItem(if (atTop) 0 else entries.indexOf(anchor) + 1)
+            }
+        }
     }
     Scaffold(
         modifier = Modifier.fillMaxSize().themeBackdrop(rememberThemeBackdrop()),
@@ -5280,14 +5296,26 @@ private fun StudioScreen(
                     columns = GridCells.Adaptive(HISTORY_TILE_MIN_DP.dp),
                     state = studioGridState,
                     modifier = Modifier.padding(padding).fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                        Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { SectionRule(headerText) }
+                    items(
+                        count = gridRows.size,
+                        key = { index -> (gridRows[index] as? VideoHistoryEntry)?.id ?: "day-${gridRows[index]}" },
+                        span = { index -> GridItemSpan(if (gridRows[index] is String) maxLineSpan else 1) },
+                        contentType = { index -> if (gridRows[index] is String) "day" else "tile" }
+                    ) { index ->
+                        when (val row = gridRows[index]) {
+                            is VideoHistoryEntry -> entryItem(row)
+                            else -> Text(
+                                row.toString(),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp)
+                            )
+                        }
                     }
-                    gridItems(entries, key = { it.id }, contentType = { "tile" }) { entryItem(it) }
                 }
             } else {
                 LazyColumn(
@@ -5482,6 +5510,7 @@ private fun HistoryGridTile(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
+            .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(
                 onClickLabel = if (selectionMode) "Pilih" else "Buka pratinjau",
@@ -5503,11 +5532,10 @@ private fun HistoryGridTile(
             Icon(Icons.Filled.Movie, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            if (entry.kind.startsWith("GIF")) "GIF" else formatSeconds(entry.trimEndMs - entry.trimStartMs),
+            if (entry.kind.startsWith("GIF")) "GIF" else clockLabel(entry.trimEndMs - entry.trimStartMs),
             color = Color.White,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                .background(scrim, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
+            style = MaterialTheme.typography.labelSmall.copy(shadow = TileLabelShadow),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 8.dp, vertical = 6.dp)
         )
         if (selectionMode) {
             if (isSelected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)))

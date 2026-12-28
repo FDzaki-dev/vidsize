@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 163: pratinjau lengkap + poles Riwayat
+
+- Pratinjau: bilah geser waktu, putar/jeda, bisukan, ketuk ganda lompat 5 dtk, mode imersif, bilah aksi berlabel.
+- Grid: dikelompokkan per tanggal, sudut membulat, durasi gaya jam.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 162: pratinjau Riwayat + grid polos
 
 - Ketuk entri = pratinjau layar penuh (geser antar-entri, video/GIF diputar); detail pindah ke menu.
@@ -81,10 +87,4 @@
 
 - Geser jari di bar tab: penanda aktif mengikuti jari dan isi berganti mengikuti.
 - Ketuk tab atau geser isi: penanda meluncur ke tab tujuan.
-- NOT VERIFIED di CI/HP.
-
-## Batch 148: geser tab + refactor UI premium tahap 3 (Riwayat)
-
-- Bar tab dan isi tab Resizer bisa digeser kiri/kanan; isi mengikuti jari.
-- Riwayat: keadaan kosong berbingkai, kepala seksi berisi jumlah hasil, garis pemisah aksi di kartu.
 - NOT VERIFIED di CI/HP.

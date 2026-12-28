@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 162**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 163**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 162]
+## [RESUME POINT — Batch 163]
+FEAT bilah geser waktu + poles premium (user 28 Des 2026) -> SELESAI utk pratinjau & grid Riwayat di ZIP v163, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek scrub, ketuk ganda, auto-sembunyi, bilah sistem, grup tanggal, beralih daftar/grid. Layar lain BELUM dipoles (tunggu arahan user). GOTCHA: GIF tak punya seek (AnimatedImageDrawable).
+
+## Sebelumnya (Batch 162)
 BUG/UX Riwayat (user 28 Des 2026, rekaman Galeri sbg acuan): ketuk = pratinjau (bukan detail), grid polos -> SELESAI di ZIP v162, NOT VERIFIED -> NEXT: push; cek laporan (ArchUnit: HistoryViewer.kt masuk UI_FILES); di HP cek geser, video jeda/lanjut, GIF bergerak, hapus/edit dari pratinjau, tombol kembali. GOTCHA: aksi entri satu sumber (`actionsFor`); pemutar hanya di `settledPage`.
 
 ## Sebelumnya (Batch 161)

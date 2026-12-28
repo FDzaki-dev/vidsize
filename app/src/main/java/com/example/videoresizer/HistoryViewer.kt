@@ -62,10 +62,10 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,7 +103,9 @@ private const val SKIP_MS = 5000L
 private const val MIN_BRIGHTNESS = 0.02f
 private const val SWIPE_SPAN = 0.55f
 private const val LEVEL_LINGER_MS = 800L
-private const val NOTICE_LINGER_MS = 900L
+private const val NOTICE_LINGER_MS = 600L
+private const val NOTICE_FADE_IN_MS = 120
+private const val NOTICE_FADE_OUT_MS = 220
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
 private val TIMELINE_HEIGHT = 48.dp
 
@@ -323,9 +325,9 @@ private fun ViewerTopBar(
             Text(day, color = Color.White, style = MaterialTheme.typography.titleSmall)
             Text(time, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall)
         }
-        BarButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Video sebelumnya", enabled = index > 0) { onStep(-1) }
+        BarButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Video sebelumnya", enabled = index > 0, alpha = 0.65f) { onStep(-1) }
         Text("${index + 1} / $total", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
-        BarButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Video berikutnya", enabled = index < total - 1) { onStep(1) }
+        BarButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Video berikutnya", enabled = index < total - 1, alpha = 0.65f) { onStep(1) }
     }
 }
 
@@ -372,14 +374,13 @@ private class NoticeState {
         val isForward = deltaMs > 0L
         val continued = visible && skippedMs > 0L && forward == isForward
         skippedMs = (if (continued) skippedMs else 0L) + abs(deltaMs)
-        val word = if (isForward) "Maju" else "Mundur"
-        show(isForward, if (isForward) Icons.Filled.Forward5 else Icons.Filled.Replay5, "$word ${skippedMs / 1000} dtk")
+        val sign = if (isForward) "+" else "\u2212"
+        show(isForward, if (isForward) Icons.Filled.Forward5 else Icons.Filled.Replay5, "$sign${skippedMs / 1000} dtk")
     }
 
     fun switched(forward: Boolean, position: Int, total: Int) {
         skippedMs = 0L
-        val word = if (forward) "Berikutnya" else "Sebelumnya"
-        show(forward, if (forward) Icons.Filled.SkipNext else Icons.Filled.SkipPrevious, "$word \u00b7 $position / $total")
+        show(forward, if (forward) Icons.Filled.SkipNext else Icons.Filled.SkipPrevious, "$position / $total")
     }
 
     private fun show(isForward: Boolean, newIcon: ImageVector, message: String) {
@@ -391,22 +392,22 @@ private class NoticeState {
     }
 }
 
-/** Masuk dari sisi arah gerak (maju dari kanan, mundur dari kiri), lalu memudar. */
+/** Penanda kecil dan redup: geser tipis dari sisi arah gerak (maju dari kanan, mundur dari kiri), lalu memudar. */
 @Composable
 private fun NoticeBar(notice: NoticeState, modifier: Modifier = Modifier) {
     androidx.compose.animation.AnimatedVisibility(
         visible = notice.visible,
-        enter = fadeIn() + slideInHorizontally { if (notice.forward) it / 2 else -it / 2 },
-        exit = fadeOut() + slideOutHorizontally { if (notice.forward) it / 2 else -it / 2 },
+        enter = fadeIn(tween(NOTICE_FADE_IN_MS)) + slideInHorizontally { if (notice.forward) it / 8 else -it / 8 },
+        exit = fadeOut(tween(NOTICE_FADE_OUT_MS)),
         modifier = modifier
     ) {
         Row(
-            Modifier.background(Color.Black.copy(alpha = 0.72f), CircleShape).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.background(Color.Black.copy(alpha = 0.35f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(notice.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Text(notice.text, color = Color.White, style = MaterialTheme.typography.labelLarge)
+            Icon(notice.icon, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+            Text(notice.text, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -576,6 +577,7 @@ private fun BarButton(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    alpha: Float = 1f,
     onClick: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -587,7 +589,7 @@ private fun BarButton(
         modifier = modifier.size(48.dp),
         enabled = enabled
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.3f))
+        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) alpha else 0.25f))
     }
 }
 

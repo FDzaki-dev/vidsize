@@ -1,5 +1,10 @@
 # Changelog
 
+## Batch 170: notifikasi lebih halus
+
+- Notifikasi lompat/pindah diperkecil, diredupkan, dan dipersingkat; panah bilah atas diredupkan.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 169: lompat 5 detik + notifikasi
 
 - Tombol di samping jeda = mundur/maju 5 dtk dengan notifikasi geser (dijumlahkan bila beruntun; juga untuk ketuk ganda).
@@ -82,10 +87,4 @@
 ## Batch 156: tema Cosmic Dusk
 
 - Cosmic Orange diganti Cosmic Dusk (palet, tipografi, radius, latar, kartu, hero, tombol utama bergradien); pilihan tersimpan tetap berlaku.
-- NOT VERIFIED di CI/HP.
-
-## Batch 155: tema Nocturnal Mangrove; warning Node 20
-
-- Midnight Forest diganti Nocturnal Mangrove (palet, latar, kartu, hero, kedalaman, radius); pilihan tersimpan tetap berlaku.
-- CI: `actions/download-artifact` v5 -> v7 (Node 24).
 - NOT VERIFIED di CI/HP.

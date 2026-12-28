@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 159**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 160**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 159]
+## [RESUME POINT — Batch 160]
+BUG filmstrip sering kosong + pratinjau baru sinkron setelah layar penuh saat ganti video (user 28 Des 2026) -> SELESAI di ZIP v160, NOT VERIFIED (tanpa kompilasi Gradle) -> NEXT: push; cek laporan; di HP ganti video berulang cepat di Resizer/GIF/Kompres, lalu masuk-keluar layar penuh. GOTCHA: `AndroidView` PlayerView wajib dalam `key(exoPlayer)`; state filmstrip di-key `(selectedUri, durationMs)`.
+
+## Sebelumnya (Batch 159)
 FEAT pemuatan konten lebih cepat (user 28 Des 2026) -> SELESAI di ZIP v159, NOT VERIFIED (tanpa kompilasi Gradle) -> NEXT: push; cek laporan; di HP cek pemilih video (buka ulang instan, video baru muncul), filmstrip 3 editor (termasuk video GOP panjang/rekaman layar), Batch, Riwayat. GOTCHA: `FilmstripExtractor.stream` = Flow (kumpulkan di Main, jangan bungkus `withContext`); `PickerCache` hidup selama proses; 3 berkas kode karena kontrak extract -> stream.
 
 ## Sebelumnya (Batch 158)

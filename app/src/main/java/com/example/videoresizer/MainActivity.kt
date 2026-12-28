@@ -1696,7 +1696,7 @@ private fun ResizerScreen(
     // into the existing customBitrateKbps state, so the export pipeline
     // needs no separate "target size" code path at all.
     var showTargetSizeDialog by remember { mutableStateOf(false) }
-    var filmstrip by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var filmstrip by remember(selectedUri, durationMs) { mutableStateOf<List<Bitmap>>(emptyList()) }
     // Watermark/logo overlay — a still image, drawn in a fixed corner at a
     // fixed opacity/size for the whole clip. watermarkUri null = no watermark.
     var watermarkUri by remember { mutableStateOf<Uri?>(null) }
@@ -1784,7 +1784,6 @@ private fun ResizerScreen(
     // Extract filmstrip thumbnails off the main thread whenever a new video is loaded.
     LaunchedEffect(selectedUri, durationMs) {
         val uri = selectedUri
-        filmstrip = emptyList()
         if (uri != null) {
             FilmstripExtractor.stream(context, uri, durationMs, FILMSTRIP_FRAMES).collect { filmstrip = it }
         }
@@ -3611,7 +3610,7 @@ private fun VideoEditorPreview(
         }
     }
 
-    var isPlaying by remember { mutableStateOf(false) }
+    var isPlaying by remember(uri) { mutableStateOf(false) }
     // Batch 99: mode LAYAR PENUH sungguhan (dialog layar penuh, landscape otomatis utk video lebar). Versi lama hanya mengganti tinggi
     // kotak 220dp <-> lebar/rasio (= 191dp utk 16:9), jadi "memperbesar" malah MENGECILKAN. Kembali ke keadaan biasa tiap video baru.
     var isFullscreen by remember(uri) { mutableStateOf(false) }
@@ -3659,7 +3658,7 @@ private fun VideoEditorPreview(
 
     // PERF: updated every 100ms while playing — unboxed Float avoids an
     // allocation on every one of those ticks.
-    var playheadFraction by remember { mutableFloatStateOf(0f) }
+    var playheadFraction by remember(uri) { mutableFloatStateOf(0f) }
 
     // Batch 127 (user: pratinjau trim "tidak pernah benar-benar diputar dari awal bagian trim"): true = Play berikutnya WAJIB mulai
     // dari awal potongan. Menyala saat video baru, saat handle digeser (pratinjau ditaruh di handle itu; di handle akhir tinggal
@@ -3782,18 +3781,22 @@ private fun VideoEditorPreview(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         ) { controlsVisible = true }
                 ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            PlayerView(ctx).apply {
-                                player = exoPlayer
-                                useController = false // the filmstrip below is the real scrubber
-                                inlinePlayerView = this
-                            }
-                        },
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clip(RoundedCornerShape(12.dp))
-                    )
+                    // Satu PlayerView per pemutar: `factory` hanya jalan sekali, jadi tanpa `key` ganti video membuat tampilan
+                    // tetap menempel ke pemutar lama (sudah dilepas) sampai layar penuh menyambungkannya ulang.
+                    key(exoPlayer) {
+                        AndroidView(
+                            factory = { ctx ->
+                                PlayerView(ctx).apply {
+                                    player = exoPlayer
+                                    useController = false // the filmstrip below is the real scrubber
+                                    inlinePlayerView = this
+                                }
+                            },
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                    }
 
                     // Tombol layar penuh (pojok kanan-atas), ikut memudar bersama tombol play.
                     androidx.compose.animation.AnimatedVisibility(
@@ -6103,7 +6106,7 @@ private fun GifScreen(
     var sourceWidth by remember { mutableIntStateOf(0) }
     var sourceHeight by remember { mutableIntStateOf(0) }
     var trimRange by remember { mutableStateOf(0f..1f) }
-    var filmstrip by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var filmstrip by remember(selectedUri, durationMs) { mutableStateOf<List<Bitmap>>(emptyList()) }
     var fps by remember { mutableIntStateOf(30) }
     var displayWidth by remember { mutableIntStateOf(0) }
     var displayHeight by remember { mutableIntStateOf(0) }
@@ -6211,7 +6214,6 @@ private fun GifScreen(
 
     LaunchedEffect(selectedUri, durationMs) {
         val uri = selectedUri
-        filmstrip = emptyList()
         if (uri != null) {
             FilmstripExtractor.stream(context, uri, durationMs, FILMSTRIP_FRAMES).collect { filmstrip = it }
         }
@@ -6838,7 +6840,7 @@ private fun CompressorScreen(
     var sourceHasAudio by remember { mutableStateOf(true) }
     var sourceAudioBitrateBps by remember { mutableIntStateOf(0) }
     var trimRange by remember { mutableStateOf(0f..1f) }
-    var filmstrip by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var filmstrip by remember(selectedUri, durationMs) { mutableStateOf<List<Bitmap>>(emptyList()) }
     var level by remember { mutableStateOf(CompressionLevel.RECOMMENDED) }
     var isProcessing by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
@@ -6970,7 +6972,6 @@ private fun CompressorScreen(
 
     LaunchedEffect(selectedUri, durationMs) {
         val uri = selectedUri
-        filmstrip = emptyList()
         if (uri != null) {
             FilmstripExtractor.stream(context, uri, durationMs, FILMSTRIP_FRAMES).collect { filmstrip = it }
         }

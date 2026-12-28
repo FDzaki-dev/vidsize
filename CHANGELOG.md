@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 160: pratinjau dan filmstrip sinkron saat ganti video
+
+- Pratinjau langsung menampilkan video baru (PlayerView dibuat per pemutar); status putar ikut direset.
+- Filmstrip: decode satu per satu, coba ulang dan cadangan decode agar tak kosong.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 159: pemuatan konten dipercepat
 
 - Pemilih video: daftar disiapkan saat app dibuka dan di-cache; thumbnail di-cache.
@@ -82,11 +88,4 @@
 - Pratinjau maksimal 26% tinggi layar dan selebar rasio video, supaya tab langsung terlihat (juga di GIF dan Kompres).
 - Baris waktu ganda dihapus; info video jadi dua baris; jarak halaman Resizer dirapatkan.
 - Pindah tab tak lagi menampilkan dua isi bertumpuk.
-- NOT VERIFIED di CI/HP.
-
-## Batch 145: refactor UI premium tahap 2 (editor Resizer)
-
-- Keadaan kosong "Pilih video" = bingkai bidik (dipakai Resize, GIF, Kompres).
-- Dok ekspor menampilkan ringkasan potongan, rasio, dan resolusi di atas tombol.
-- Tab pengaturan minimal 48dp + garis penanda aktif; judul seksi bergaris (juga di Ekspor Batch).
 - NOT VERIFIED di CI/HP.

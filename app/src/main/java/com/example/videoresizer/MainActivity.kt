@@ -287,7 +287,7 @@ private fun themeLabel(pref: ThemePreference): String = when (pref) {
     ThemePreference.MIDNIGHT_BLUE_GLASS -> "Midnight Blue Glass"
     ThemePreference.BURGUNDY_OLD_MONEY -> "Burgundy Old Money"
     ThemePreference.COSMIC_ORANGE -> "Cosmic Orange"
-    ThemePreference.MIDNIGHT_FOREST -> "Midnight Forest"
+    ThemePreference.MIDNIGHT_FOREST -> "Nocturnal Mangrove"
 }
 
 // Kategorisasi panel setting ResizerScreen jadi tab (diminta user: "kategorikan
@@ -1283,7 +1283,7 @@ private fun HomeGemRow(
     // Aksen dipekatkan di tema terang (sama dgn HomeToolCard) supaya ikon tetap terbaca.
     // Batch 94: tema Burgundy Old Money = ikon alat seragam emas tema (aksen pink/teal/ungu per-alat merusak kesan klasik).
     // Batch 98: Cosmic Orange juga seragam (oranye tema) supaya palet antariksa tetap padu.
-    // Batch 132: Midnight Forest juga seragam (biru es tema; Batch 133 dari zamrud) supaya palet hutan tetap padu.
+    // Batch 155: Nocturnal Mangrove (slot MIDNIGHT_FOREST) juga seragam (teal tema) supaya palet muara tetap padu.
     val tint = when {
         LocalThemeStyle.current == AppThemeStyle.BURGUNDY_OLD_MONEY || LocalThemeStyle.current == AppThemeStyle.COSMIC_ORANGE ||
             LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_FOREST || LocalThemeStyle.current == AppThemeStyle.MIDNIGHT_NEON ->

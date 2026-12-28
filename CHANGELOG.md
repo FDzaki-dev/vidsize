@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 155: tema Nocturnal Mangrove; warning Node 20
+
+- Midnight Forest diganti Nocturnal Mangrove (palet, latar, kartu, hero, kedalaman, radius); pilihan tersimpan tetap berlaku.
+- CI: `actions/download-artifact` v5 -> v7 (Node 24).
+- NOT VERIFIED di CI/HP.
+
 ## Batch 154: mesin relief menggantikan riak; thumbnail hitam
 
 - Riak bawaan dimatikan; semua tombol, menu, dan area ketuk kini cekung saat ditekan.
@@ -87,9 +93,3 @@
 - Pratinjau = miniatur Beranda berskala (teks, radius, ornamen ikut mengecil); tinggi kartu seragam; latar panel polos.
 - Kisi lazy diganti kisi biasa (menghilangkan 4 EI_EXPOSE_REP2 `LazyGridDsl.kt`); 2 NP `$composer` `ThemeScreen.kt` disaring.
 - NOT VERIFIED di CI/HP.
-
-## Batch 140: panel Tema berpratinjau + temuan run #79
-
-- `ThemeScreen.kt` (baru) menggantikan menu dropdown tema: kisi kartu pratinjau per tema.
-- 3 temuan SpotBugs `SilentInstaller.kt` direfaktor (executor + `AtomicBoolean`), tanpa filter.
-- 5 berkas kode (+1 tes arsitektur): layar baru menyentuh tema dan navigasi. NOT VERIFIED di CI/HP.

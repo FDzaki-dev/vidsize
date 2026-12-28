@@ -189,35 +189,36 @@ private val CosmicShapes = Shapes(
     extraLarge = RoundedCornerShape(36.dp)
 )
 
-// Batch 132/133: Midnight Forest. Palet gelap (biru malam + biru es + biru embun beku, dingin; Batch 133 mengganti hijau/teal);
-// wadah Material opak, makin ke "tinggi" makin terang.
-// primaryContainer = biru malam tua (teks biru embun di atasnya, kontras 6,5:1), secondaryContainer = indigo malam.
-private val ForestColors = darkColorScheme(
-    primary = ForestPrimary,
-    onPrimary = ForestInk,
-    primaryContainer = Color(0xFF1B3F7A),
-    onPrimaryContainer = ForestSecondary,
-    secondary = ForestSecondary,
-    onSecondary = ForestInk,
-    secondaryContainer = Color(0xFF25356B),
-    onSecondaryContainer = ForestOnBackground,
-    background = ForestBackground,
-    onBackground = ForestOnBackground,
-    surface = ForestSurface,
-    onSurface = ForestOnBackground,
-    surfaceVariant = ForestSurfaceVariant,
-    onSurfaceVariant = ForestOnSurfaceMuted,
-    outline = ForestOutline,
-    error = ForestError
-).withContainers(0xFF0B1730, 0xFF132442, 0xFF1A2F52, 0xFF213A63, 0xFF29456F)
+// Batch 155: Nocturnal Mangrove (slot MIDNIGHT_FOREST). secondary = hijau bakau, teks di atasnya gading; wadah Material opak.
+private val MangroveColors = darkColorScheme(
+    primary = MangroveTeal,
+    onPrimary = MangroveInk,
+    primaryContainer = MangroveWater,
+    onPrimaryContainer = MangroveFoam,
+    secondary = MangroveLeaf,
+    onSecondary = MangroveFoam,
+    secondaryContainer = Color(0xFF14362B),
+    onSecondaryContainer = MangroveMoss,
+    tertiary = MangroveBark,
+    onTertiary = MangroveInk,
+    background = MangroveAbyss,
+    onBackground = MangroveFoam,
+    surface = MangroveTide,
+    onSurface = MangroveFoam,
+    surfaceVariant = MangroveWater,
+    onSurfaceVariant = MangroveSeafoam,
+    outline = MangroveMist,
+    error = MangroveCoral,
+    onError = MangroveInk
+).withContainers(0xFF06111A, 0xFF09171F, 0xFF0B1C26, 0xFF112936, 0xFF193847)
 
-// Organik tapi tenang (radius sedang, seragam: gambar kedalaman memakai satu radius per elemen).
-private val ForestShapes = Shapes(
+// Radius dasar 16dp mengikuti konfigurasi Mangrove.
+private val MangroveShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 // Synthwave Noir: sudut tajam berbevel tipis 2dp di semua kontainer & kontrol.
@@ -304,7 +305,7 @@ fun VideoResizerTheme(
         style == AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassColors
         style == AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyColors
         style == AppThemeStyle.COSMIC_ORANGE -> CosmicColors
-        style == AppThemeStyle.MIDNIGHT_FOREST -> ForestColors
+        style == AppThemeStyle.MIDNIGHT_FOREST -> MangroveColors
         else -> DarkColors
     }
     val shapes = when (style) {
@@ -313,7 +314,7 @@ fun VideoResizerTheme(
         AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassShapes
         AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyShapes
         AppThemeStyle.COSMIC_ORANGE -> CosmicShapes
-        AppThemeStyle.MIDNIGHT_FOREST -> ForestShapes
+        AppThemeStyle.MIDNIGHT_FOREST -> MangroveShapes
         else -> Shapes() // Material3 defaults for LIGHT/DARK — unchanged from before this feature.
     }
     val typography = when (style) {

@@ -115,21 +115,22 @@ val CosmicInk = Color(0xFF2A1205)
 val CosmicError = Color(0xFFFF7B9C)
 val CosmicOutline = Color(0xFF5B4580)
 
-// "Midnight Forest" (Batch 132; dikoreksi Batch 133 dari hijau/teal ke BIRU TENGAH MALAM dingin) — dua warna senada: biru ES
-// (aksen utama, hue ~215) + biru EMBUN BEKU (aksen kedua, hue ~224) di atas biru malam yang pekat: hutan pinus di bawah
-// cahaya bulan dingin, bintik es, kabut. Tak ada hue teal/hijau (160-200) di palet. Dasar tetap bernada-tengah (aturan Batch 83)
-// supaya kedalaman neumorfik terlihat; kartu = biru malam lebih terang dari latar, teks = putih kebiruan (kontras 14,8:1 di
-// latar, 11,7:1 di kartu), `onPrimary` = tinta biru-hitam (hero biru es bertinta gelap, kontras 8,3:1).
-val ForestBackground = Color(0xFF0D1C36)
-val ForestSurface = Color(0xFF1A2F52)
-val ForestSurfaceVariant = Color(0xFF091428)
-val ForestOnBackground = Color(0xFFE8F0FF)
-val ForestOnSurfaceMuted = Color(0xFFAFC2E6)
-val ForestPrimary = Color(0xFF78B0FF)
-val ForestSecondary = Color(0xFFB9CCFF)
-val ForestInk = Color(0xFF06132B)
-val ForestError = Color(0xFFFF8A80)
-val ForestOutline = Color(0xFF3A5A8C)
+// "Nocturnal Mangrove" (Batch 155, menggantikan Midnight Forest; enum `MIDNIGHT_FOREST` dipertahankan): biru laut dalam +
+// hijau lumut malam. Latar -> kartu -> elevated makin terang; teks gading lembut (bukan putih menyilaukan).
+val MangroveAbyss = Color(0xFF06111A)
+val MangroveTide = Color(0xFF0B1C26)
+val MangroveWater = Color(0xFF112936)
+val MangroveMist = Color(0xFF193847)
+val MangroveTeal = Color(0xFF38B2AC)
+val MangroveLeaf = Color(0xFF2F855A)
+val MangroveMoss = Color(0xFF68D391)
+val MangroveBark = Color(0xFFA0825A)
+val MangroveFoam = Color(0xFFE2E8F0)
+val MangroveSeafoam = Color(0xFF94A3B8)
+val MangroveInk = Color(0xFF04141A)
+val MangroveCoral = Color(0xFFE57373)
+val MangroveDeepTide = Color(0xFF09222E)
+val MangroveRoot = Color(0xFF040B10)
 
 /** The gradient painted behind every screen when Midnight Blue Glass is active. */
 val MidnightBlueGlassGradient = Brush.verticalGradient(

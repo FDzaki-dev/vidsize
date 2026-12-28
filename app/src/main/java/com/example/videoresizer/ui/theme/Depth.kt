@@ -327,15 +327,15 @@ private val CosmicDepth = DepthSpec(
     sheenAlpha = 0.11f, rimLightAlpha = 0.36f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
 )
 
-// Batch 132/133: Midnight Forest — badan biru malam (lebih terang dari latar), sorot = cahaya bulan biru-es dingin (bukan putih murni,
-// bukan teal) supaya tepi atas-kiri terkesan tersinari bulan menembus dedaunan; bayangan = biru nyaris-hitam.
-private val ForestDepth = DepthSpec(
-    bodyHi = Color(0xFF2B4B82), bodyLo = Color(0xFF182D55),
-    wellDark = Color(0xFF0A1530), wellLight = Color(0xFF1B3260),
-    shadow = Color(0xFF010612), shadowAlpha = 0.86f,
-    highlight = Color(0xFFBCD2FF), highlightAlpha = 0.22f,
-    insetShadowAlpha = 0.88f, insetHighlightAlpha = 0.20f,
-    sheenAlpha = 0.11f, rimLightAlpha = 0.36f, rimDarkAlpha = 0.46f, lipDarkAlpha = 0.56f, lipLightAlpha = 0.18f
+// Batch 155: Nocturnal Mangrove — latar sangat gelap, jadi badan kartu dibuat jelas lebih terang (air payau) dan tepi
+// atas-kiri disinari teal redup supaya kedalaman tetap terbaca.
+private val MangroveDepth = DepthSpec(
+    bodyHi = Color(0xFF163443), bodyLo = MangroveTide,
+    wellDark = Color(0xFF040D14), wellLight = MangroveWater,
+    shadow = Color(0xFF010508), shadowAlpha = 0.90f,
+    highlight = Color(0xFF8FD8D2), highlightAlpha = 0.18f,
+    insetShadowAlpha = 0.90f, insetHighlightAlpha = 0.18f,
+    sheenAlpha = 0.07f, rimLightAlpha = 0.32f, rimDarkAlpha = 0.48f, lipDarkAlpha = 0.58f, lipLightAlpha = 0.16f
 )
 
 /** Spesifikasi kedalaman per gaya tema (tetap, TIDAK bergantung warna dinamis wallpaper -> kontras sorot/bayangan terjamin). */
@@ -347,7 +347,7 @@ fun depthSpecFor(style: AppThemeStyle): DepthSpec = when (style) {
     AppThemeStyle.MIDNIGHT_BLUE_GLASS -> GlassDepth
     AppThemeStyle.BURGUNDY_OLD_MONEY -> BurgundyDepth
     AppThemeStyle.COSMIC_ORANGE -> CosmicDepth
-    AppThemeStyle.MIDNIGHT_FOREST -> ForestDepth
+    AppThemeStyle.MIDNIGHT_FOREST -> MangroveDepth
 }
 
 /** Gaya tema aktif (diisi `VideoResizerTheme`); dibaca komponen kedalaman & ornamen. */

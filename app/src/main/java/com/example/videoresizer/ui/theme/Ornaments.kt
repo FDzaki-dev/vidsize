@@ -24,21 +24,22 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
  * Batch 83: ornamen khas tiap tema. Semua digambar dengan Canvas (tanpa aset/PNG), deterministik (Random berbenih tetap,
  * jadi posisi tak "berkedip" saat rekomposisi) dan statis (tanpa animasi -> tanpa biaya baterai).
  *  - Latar layar penuh   : [themeBackdrop]   (aurora kaca / horizon grid Synthwave Noir / kertas bergaris / rasi bintang / blob pastel /
- *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / senja dunia asing: galaksi, planet bercincin, pegunungan [Batch 157] /
+ *                          damask emas + bingkai berukir di atas burgundy [Batch 94] / senja orbital: galaksi, planet bercincin, lengkung atmosfer [Batch 158] /
  *                          muara bakau malam: pantulan bulan, kanopi, akar tunjang, riak air, bioluminesensi [Batch 155])
  *  - Motif di tiap kartu : [drawCardOrnament] (dipanggil otomatis oleh DepthCard & permukaan timbul bergaya)
  *  - Seni kartu hero     : [drawHeroArt]
@@ -572,9 +573,9 @@ private fun DrawScope.burgundyBackdrop() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Batch 156/157 — Cosmic Dusk: "senja di dunia asing". Vektor Canvas statis (tanpa aset/animasi/blur), di-bake sekali.
+// Batch 156/158 — Cosmic Dusk: "senja di dunia asing". Vektor Canvas statis (tanpa aset/animasi/blur), di-bake sekali.
 //  - Latar : langit bertingkat + pita galaksi (nebula, lorong debu, gugus bintang) + rasi + bulan sabit + planet bercincin +
-//            matahari terbit dengan berkas sinar + tiga lapis pegunungan berfaset dan bergaris cahaya.
+//            senja orbital (lengkung planet, pita atmosfer, bintang terbenam di horizon). Tanpa lanskap darat.
 //  - Kartu : pelat obsidian (kilau atas), bingkai gradien senja 135 derajat, rim atas, dua kilau bintang.
 //  - Hero  : lengkung planet, matahari senja, orbit, dan bintang di atas gradien nebula.
 
@@ -721,90 +722,108 @@ private fun DrawScope.duskPlanetBand(c: Offset, r: Float, at: Float, half: Float
     )
 }
 
-private fun DrawScope.duskSunrise(sun: Offset) {
-    val w = size.width
-    val h = size.height
-    duskGlow(sun, 0.95f * w, 0.22f * h, DuskNebula.copy(alpha = 0.34f))
-    duskGlow(sun, 0.70f * w, 0.11f * h, DuskHorizon.copy(alpha = 0.26f))
-    duskGlow(sun, 0.46f * w, 0.075f * h, DuskAmber.copy(alpha = 0.55f))
-    for (i in 0 until 11) {
-        val a = (188f + i * 16.4f) * DEG_TO_RAD
-        val half = (0.7f + (i % 3) * 0.6f) * DEG_TO_RAD
-        val len = w * (0.42f + 0.20f * (i % 2))
-        val ray = Path().apply {
-            moveTo(sun.x, sun.y)
-            lineTo(sun.x + len * cos(a - half), sun.y + len * sin(a - half))
-            lineTo(sun.x + len * cos(a + half), sun.y + len * sin(a + half))
-            close()
-        }
-        val fade = Brush.radialGradient(listOf(DuskSunRay.copy(alpha = 0.24f), Color.Transparent), center = sun, radius = len)
-        drawPath(ray, fade, style = Fill)
+/** Geometri lengkung planet latar depan: horizon miring halus, bintang senja duduk tepat di garisnya. */
+private class DuskLimb(val center: Offset, val radius: Float, val starX: Float) {
+    val star: Offset = run {
+        val dx = starX - center.x
+        Offset(starX, center.y - sqrt(radius * radius - dx * dx))
     }
-    duskGlow(sun, 0.20f * w, 0.20f * w, DuskSunHalo.copy(alpha = 0.90f))
-    drawCircle(DuskSunCore, 0.075f * w, sun)
+
+    /** Kemiringan garis singgung di posisi bintang (derajat). */
+    val tilt: Float = asin((starX - center.x) / radius) / DEG_TO_RAD
 }
 
-private class DuskRidge(
-    val seed: Int, val base: Float, val amp: Float, val peaks: Int, val top: Color, val bottom: Color, val rim: Float
-)
-
-/** Satu lapis pegunungan: badan bergradien, lereng yang membelakangi matahari digelapkan, puncak bergaris cahaya. */
-private fun DrawScope.duskRidge(ridge: DuskRidge, sunX: Float, u: Float) {
+/** Cahaya atmosfer: kabut lebar di sekitar bintang + halo konsentris yang memudar ke ruang hampa. */
+private fun DrawScope.duskAtmosphere(limb: DuskLimb) {
     val w = size.width
     val h = size.height
-    val rnd = Random(ridge.seed)
-    val rise = ridge.amp * h
-    val floor = ridge.base * h
-    val keys = List(ridge.peaks * 2 + 1) { i ->
-        val f = if (i % 2 == 1) 0.55f + rnd.nextFloat() * 0.45f else rnd.nextFloat() * 0.28f
-        Offset(w * i / (ridge.peaks * 2), floor - rise * f)
-    }
-    val line = ArrayList<Offset>()
-    line.add(keys.first())
-    for (i in 0 until keys.size - 1) {
-        val a = keys[i]
-        val b = keys[i + 1]
-        line.add(Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f + (rnd.nextFloat() - 0.5f) * rise * 0.22f))
-        line.add(b)
-    }
-    val crest = Path().apply {
-        moveTo(line.first().x, line.first().y)
-        line.forEach { lineTo(it.x, it.y) }
-    }
-    val body = Path().apply {
-        addPath(crest)
-        lineTo(w, h)
-        lineTo(0f, h)
-        close()
-    }
-    drawPath(
-        body,
-        Brush.verticalGradient(listOf(ridge.top, ridge.bottom), startY = floor - rise, endY = floor + rise * 0.6f),
-        style = Fill
+    duskGlow(limb.star, 0.95f * w, 0.17f * h, DuskNebula.copy(alpha = 0.30f), limb.tilt)
+    duskGlow(limb.star, 0.66f * w, 0.078f * h, DuskHorizon.copy(alpha = 0.28f), limb.tilt)
+    duskGlow(limb.star, 0.42f * w, 0.042f * h, DuskAmber.copy(alpha = 0.48f), limb.tilt)
+    val outer = limb.radius * 1.075f
+    val edge = limb.radius / outer
+    val halo = Brush.radialGradient(
+        0f to Color.Transparent,
+        edge - 0.004f to Color.Transparent,
+        edge to DuskNebulaGlow.copy(alpha = 0.55f),
+        edge + (1f - edge) * 0.30f to DuskNebula.copy(alpha = 0.22f),
+        1f to Color.Transparent,
+        center = limb.center, radius = outer
     )
-    clipPath(body) {
-        for (i in 1 until keys.size - 1 step 2) {
-            val peak = keys[i]
-            val side = if (peak.x > sunX) 1 else -1
-            val end = keys[i + side]
-            val mid = line[2 * minOf(i, i + side) + 1]
-            val facet = Path().apply {
-                moveTo(peak.x, peak.y)
-                lineTo(mid.x, mid.y)
-                lineTo(end.x, end.y)
-                lineTo(peak.x + (end.x - peak.x) * 0.25f, floor + rise * 0.25f)
-                close()
-            }
-            drawPath(facet, DuskVoid.copy(alpha = 0.38f), style = Fill)
+    drawCircle(halo, outer, limb.center)
+}
+
+/** Badan planet sisi malam: tepi indigo, pantulan senja di dekat bintang, dan alur awan tipis mengikuti lengkung. */
+private fun DrawScope.duskWorld(limb: DuskLimb, u: Float) {
+    val w = size.width
+    val r = limb.radius
+    val body = Brush.radialGradient(
+        0f to DuskVoid, 0.86f to DuskVoid, 0.95f to Color(0xFF130D2B), 1f to Color(0xFF2C1C58),
+        center = limb.center, radius = r
+    )
+    drawCircle(body, r, limb.center)
+    clipPath(Path().apply { addOval(Rect(limb.center, r)) }) {
+        duskGlow(limb.star, 0.52f * w, 0.060f * size.height, DuskHorizon.copy(alpha = 0.30f), limb.tilt)
+        duskGlow(limb.star, 0.30f * w, 0.026f * size.height, DuskAmber.copy(alpha = 0.55f), limb.tilt)
+        val rnd = Random(91)
+        repeat(16) {
+            val depth = (7f + rnd.nextFloat() * 92f) * u
+            val start = 244f + rnd.nextFloat() * 44f
+            val sweep = 5f + rnd.nextFloat() * 17f
+            val color = if (rnd.nextFloat() < 0.3f) DuskSunRay else DuskNebulaGlow
+            val inner = r - depth
+            drawArc(
+                color.copy(alpha = 0.03f + rnd.nextFloat() * 0.07f), start, sweep, false,
+                Offset(limb.center.x - inner, limb.center.y - inner), Size(2f * inner, 2f * inner),
+                style = Stroke(width = (0.6f + rnd.nextFloat() * 1.6f) * u, cap = StrokeCap.Round)
+            )
         }
     }
-    val sunAt = sunX / w
+}
+
+/** Garis tepi planet: hangat di dekat bintang, ungu menjauh; plus satu lintasan orbit dengan satelit kecil. */
+private fun DrawScope.duskRim(limb: DuskLimb, u: Float) {
+    val w = size.width
+    val at = limb.starX / w
     val light = Brush.horizontalGradient(
-        0f to lerp(DuskNebulaGlow, DuskSunRay, 0.38f), sunAt to DuskSunRay,
-        sunAt + 0.55f to DuskNebulaGlow, 1f to DuskNebulaGlow,
+        0f to DuskHorizon,
+        at to DuskSunCore,
+        at + 0.20f to DuskSunRay,
+        at + 0.45f to DuskNebulaGlow,
+        1f to DuskNebula,
         startX = 0f, endX = w
     )
-    drawPath(crest, light, alpha = ridge.rim, style = Stroke(width = 1.3f * u))
+    drawCircle(light, limb.radius, limb.center, alpha = 0.24f, style = Stroke(width = 7f * u))
+    drawCircle(light, limb.radius, limb.center, alpha = 0.90f, style = Stroke(width = 1.5f * u))
+    val orbit = limb.radius + 46f * u
+    drawCircle(DuskText.copy(alpha = 0.10f), orbit, limb.center, style = Stroke(width = u))
+    val a = 279f * DEG_TO_RAD
+    val craft = Offset(limb.center.x + orbit * cos(a), limb.center.y + orbit * sin(a))
+    duskGlow(craft, 8f * u, 8f * u, DuskNebulaGlow.copy(alpha = 0.60f))
+    drawCircle(DuskText, 1.8f * u, craft)
+}
+
+/** Bintang senja yang tenggelam di balik lengkung: inti kecil terang + suar lensa sejajar horizon. */
+private fun DrawScope.duskSettingStar(limb: DuskLimb, u: Float) {
+    val w = size.width
+    val c = limb.star
+    duskGlow(c, 0.15f * w, 0.15f * w, DuskSunHalo.copy(alpha = 0.55f))
+    duskGlow(c, 0.40f * w, 1.8f * u, DuskSunCore.copy(alpha = 0.75f), limb.tilt)
+    duskGlow(c, 34f * u, 34f * u, DuskSunHalo.copy(alpha = 0.95f))
+    rotate(limb.tilt, pivot = c) {
+        drawPath(Path().apply { addStar4(c, 22f * u) }, DuskSunCore, style = Fill)
+    }
+    drawCircle(Color.White, 4.5f * u, c)
+}
+
+private fun DrawScope.duskOrbitalDusk(u: Float) {
+    val w = size.width
+    val radius = 1.55f * w
+    val limb = DuskLimb(Offset(0.70f * w, 0.858f * size.height + radius), radius, 0.24f * w)
+    duskAtmosphere(limb)
+    duskWorld(limb, u)
+    duskRim(limb, u)
+    duskSettingStar(limb, u)
 }
 
 private fun DrawScope.duskBackdrop() {
@@ -821,11 +840,7 @@ private fun DrawScope.duskBackdrop() {
     duskConstellation(u)
     duskMoon()
     duskPlanet(u)
-    val sun = Offset(w * 0.34f, h * 0.868f)
-    duskSunrise(sun)
-    duskRidge(DuskRidge(11, 0.915f, 0.085f, 4, Color(0xFF3A2466), Color(0xFF140E2C), 0.80f), sun.x, u)
-    duskRidge(DuskRidge(12, 0.948f, 0.062f, 5, Color(0xFF1E163C), Color(0xFF0B0916), 0.60f), sun.x, u)
-    duskRidge(DuskRidge(13, 0.985f, 0.048f, 3, Color(0xFF100D20), DuskVoid, 0.45f), sun.x, u)
+    duskOrbitalDusk(u)
 }
 
 // Batch 155 — Nocturnal Mangrove: "muara bakau malam". Vektor Canvas statis (tanpa aset/animasi), di-bake sekali.

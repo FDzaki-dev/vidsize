@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 157**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 158**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 157]
+## [RESUME POINT — Batch 158]
+BUG lanskap gunung + matahari terbit tak sesuai konsep Cosmic Dusk (screenshot user 28 Des 2026) -> diganti "senja orbital" (`duskOrbitalDusk`, `Ornaments.kt`) di ZIP v158, NOT VERIFIED (tanpa kompilasi Gradle; hanya pratinjau tiruan) -> NEXT: push; cek laporan (SpotBugs harus 0); di HP cek latar Beranda/Resizer/Riwayat + panel Tema, keterbacaan teks bawah. GOTCHA: tema ini HANYA elemen angkasa; jangan tambah lanskap darat.
+
+## Sebelumnya (Batch 157)
 BUG latar Cosmic Dusk terlalu kosong + garis potong bayangan di bawah judul (screenshot user) -> SELESAI di ZIP v157, NOT VERIFIED (tanpa kompilasi; rancangan hanya dipratinjau lewat tiruan Python) -> NEXT: push; cek laporan; di HP cek latar di Beranda/Resizer/Riwayat + panel Tema, keterbacaan teks bawah. GOTCHA: garis potong = bayangan kartu dipangkas `verticalScroll`; hanya dilemahkan (`DuskDepth.shadowAlpha` 0,55).
 
 ## Sebelumnya (Batch 156)

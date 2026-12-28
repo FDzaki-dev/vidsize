@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 158: senja orbital Cosmic Dusk
+
+- Pegunungan + matahari terbit diganti lengkung planet, pita atmosfer, bintang senja, dan satelit kecil.
+- Temuan SpotBugs run #98 (`IM_BAD_CHECK_FOR_ODD`) hilang bersama kode pegunungan.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 157: latar Cosmic Dusk dirancang ulang
 
 - Latar baru: pita galaksi, rasi, bulan sabit, planet bercincin, matahari terbit, pegunungan berlapis.
@@ -83,11 +89,4 @@
 - Synthwave Noir: cakram hanya di kartu utama (dulu menabrak motif kartu alat); kisi tak lagi melintasi baris aksi; latar diredam.
 - Jarak huruf judul kartu/baris dirapatkan ("Kompres Video" tak perlu dikecilkan); blok permata diberi dasar.
 - 2 temuan SpotBugs `Signature.kt` disaring. 3 berkas kode karena tabrakan tersebar di ornamen, huruf, dan layar.
-- NOT VERIFIED di CI/HP.
-
-## Batch 143: refactor UI premium tahap 1 (Beranda) + temuan run #82
-
-- Header bergaya editorial; kartu utama memakai deret bingkai rasio dan baris aksi bergaris rambut.
-- Kartu alat diberi motif khas (batang ukuran, tumpukan hasil); kepala seksi bergaris; baris permata ikut sudut tema.
-- `ui/theme/Signature.kt` baru. SpotBugs `SF_SWITCH_NO_DEFAULT` `drawHeroArt` disaring sempit.
 - NOT VERIFIED di CI/HP.

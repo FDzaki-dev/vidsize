@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 161: Riwayat tampilan grid seragam
+
+- Tombol beralih Daftar/Grid di header Riwayat; pilihan tersimpan.
+- Ubin seragam (thumbnail persegi, 2 baris teks), semua aksi lewat menu, mode pilih tetap jalan.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 160: pratinjau dan filmstrip sinkron saat ganti video
 
 - Pratinjau langsung menampilkan video baru (PlayerView dibuat per pemutar); status putar ikut direset.
@@ -81,11 +87,4 @@
 
 - Tak ada lagi area kosong sekejap saat pindah tab.
 - Durasi potong ganda dalam kurung dihapus (sudah ada di dok), jadi info video tetap dua baris.
-- NOT VERIFIED di CI/HP.
-
-## Batch 146: tata letak editor Resizer
-
-- Pratinjau maksimal 26% tinggi layar dan selebar rasio video, supaya tab langsung terlihat (juga di GIF dan Kompres).
-- Baris waktu ganda dihapus; info video jadi dua baris; jarak halaman Resizer dirapatkan.
-- Pindah tab tak lagi menampilkan dua isi bertumpuk.
 - NOT VERIFIED di CI/HP.

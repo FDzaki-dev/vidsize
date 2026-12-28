@@ -48,6 +48,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ScrollState
@@ -656,6 +663,9 @@ private fun prefillTrimRange(startMs: Long, endMs: Long, durationMs: Long): Clos
 private val IosPushEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val IOS_PUSH_MS = 420
 private const val FILMSTRIP_FRAMES = 8
+private const val KEY_HISTORY_GRID = "history_grid_mode"
+private const val HISTORY_TILE_MIN_DP = 148
+private const val HISTORY_THUMB_PX = 360
 private const val IOS_POP_MS = 360
 private const val LOG_TAG = "VidsizeMain"
 private const val GOVERNOR_WINDOW = 120
@@ -5104,11 +5114,25 @@ private fun StudioScreen(
     // Batch 102: state daftar diangkat supaya seretan di header ikut menggulir daftar (LazyListState memakai konvensi tanda yg sama
     // dgn ScrollState -> `reverseDirection = true`); padding 16dp pindah ke `contentPadding` (dulu di luar -> pita mati di tepi).
     val studioListState = rememberLazyListState()
+    val studioGridState = rememberLazyGridState()
+    val historyPrefs = remember { context.getSharedPreferences("video_resizer_prefs", android.content.Context.MODE_PRIVATE) }
+    var gridMode by remember { mutableStateOf(historyPrefs.getBoolean(KEY_HISTORY_GRID, false)) }
+    fun toggleGridMode() {
+        val index = if (gridMode) studioGridState.firstVisibleItemIndex else studioListState.firstVisibleItemIndex
+        gridMode = !gridMode
+        historyPrefs.edit().putBoolean(KEY_HISTORY_GRID, gridMode).apply()
+        // Entri teratas tetap sama setelah beralih tampilan (indeks 0 = header di kedua tampilan).
+        scope.launch { if (gridMode) studioGridState.scrollToItem(index) else studioListState.scrollToItem(index) }
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize().themeBackdrop(rememberThemeBackdrop()),
         topBar = {
             TopAppBar(
-                modifier = Modifier.scrollable(studioListState, Orientation.Vertical, reverseDirection = true),
+                modifier = Modifier.scrollable(
+                    if (gridMode) studioGridState else studioListState,
+                    Orientation.Vertical,
+                    reverseDirection = true
+                ),
                 title = {
                     Text(
                         if (selectionMode) "${selectedIds.size} dipilih" else "Riwayat",
@@ -5127,6 +5151,17 @@ private fun StudioScreen(
                     }
                 },
                 actions = {
+                    if (!selectionMode && entries.isNotEmpty()) {
+                        ReliefIconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            toggleGridMode()
+                        }) {
+                            Icon(
+                                if (gridMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                                contentDescription = if (gridMode) "Beralih ke tampilan daftar" else "Beralih ke tampilan grid"
+                            )
+                        }
+                    }
                     if (selectionMode) {
                         ReliefIconButton(onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -5180,64 +5215,81 @@ private fun StudioScreen(
                 }
             }
         } else {
-            LazyColumn(
-                state = studioListState,
-                modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item(key = "header", contentType = "header") { SectionRule("${entries.size} HASIL TERSIMPAN") }
-                // Batch 103: contentType seragam (kartu kini setinggi sama) -> Compose memakai ulang node kartu antar-entri saat menggulir.
-                items(entries, key = { it.id }, contentType = { "entry" }) { entry ->
-                    StudioEntryCard(
-                        entry = entry,
-                        selectionMode = selectionMode,
-                        isSelected = entry.id in selectedIds,
-                        onLongPress = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectionMode = true
-                            toggleSelected(entry.id)
-                        },
-                        onToggleSelect = { toggleSelected(entry.id) },
-                        onShowDetail = { detailEntry = entry },
-                        onEditAgain = {
-                            if (entry.kind == "GIF_COMPRESS") {
-                                // Jalur lama (Batch 57: "Kompres GIF" dihapus): sumbernya berkas GIF, bukan video -> pemeriksaan gagal dan jatuh ke onEditFailed (aman).
-                                scope.launch {
-                                    val source = Uri.parse(entry.sourceUri)
-                                    val stillPlayable = withContext(Dispatchers.IO) { isVideoPlayable(context, source) }
-                                    if (stillPlayable) onEditAgain(entry, ReeditAction.RESIZE_SAME, source) else onEditFailed()
-                                }
-                            } else {
-                                reeditEntry = entry
+            val entryItem: @Composable (VideoHistoryEntry) -> Unit = { entry ->
+                StudioEntryCard(
+                    entry = entry,
+                    grid = gridMode,
+                    selectionMode = selectionMode,
+                    isSelected = entry.id in selectedIds,
+                    onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        selectionMode = true
+                        toggleSelected(entry.id)
+                    },
+                    onToggleSelect = { toggleSelected(entry.id) },
+                    onShowDetail = { detailEntry = entry },
+                    onEditAgain = {
+                        if (entry.kind == "GIF_COMPRESS") {
+                            // Jalur lama (Batch 57: "Kompres GIF" dihapus): sumbernya berkas GIF, bukan video -> pemeriksaan gagal dan jatuh ke onEditFailed (aman).
+                            scope.launch {
+                                val source = Uri.parse(entry.sourceUri)
+                                val stillPlayable = withContext(Dispatchers.IO) { isVideoPlayable(context, source) }
+                                if (stillPlayable) onEditAgain(entry, ReeditAction.RESIZE_SAME, source) else onEditFailed()
                             }
-                        },
-                        onShare = {
-                            val publicUri = entry.publicUri
+                        } else {
+                            reeditEntry = entry
+                        }
+                    },
+                    onShare = {
+                        val publicUri = entry.publicUri
+                        if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
+                            if (publicUri != null) {
+                                shareGifUri(context, Uri.parse(publicUri))
+                            } else {
+                                shareGifFile(context, File(entry.outputFilePath))
+                            }
+                        } else if (publicUri != null) {
+                            shareVideoUri(context, Uri.parse(publicUri))
+                        } else {
+                            shareVideo(context, File(entry.outputFilePath))
+                        }
+                    },
+                    onOpenInGallery = entry.publicUri?.let { uriString ->
+                        {
                             if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
-                                if (publicUri != null) {
-                                    shareGifUri(context, Uri.parse(publicUri))
-                                } else {
-                                    shareGifFile(context, File(entry.outputFilePath))
-                                }
-                            } else if (publicUri != null) {
-                                shareVideoUri(context, Uri.parse(publicUri))
+                                openGifInGallery(context, Uri.parse(uriString))
                             } else {
-                                shareVideo(context, File(entry.outputFilePath))
+                                openInGallery(context, Uri.parse(uriString))
                             }
-                        },
-                        onOpenInGallery = entry.publicUri?.let { uriString ->
-                            {
-                                if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
-                                    openGifInGallery(context, Uri.parse(uriString))
-                                } else {
-                                    openInGallery(context, Uri.parse(uriString))
-                                }
-                            }
-                        },
-                        onCopyName = { copyHistoryName(context, entry) },
-                        onDelete = { pendingDeleteEntry = entry }
-                    )
+                        }
+                    },
+                    onCopyName = { copyHistoryName(context, entry) },
+                    onDelete = { pendingDeleteEntry = entry }
+                )
+            }
+            val headerText = "${entries.size} HASIL TERSIMPAN"
+            if (gridMode) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(HISTORY_TILE_MIN_DP.dp),
+                    state = studioGridState,
+                    modifier = Modifier.padding(padding).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { SectionRule(headerText) }
+                    gridItems(entries, key = { it.id }, contentType = { "tile" }) { entryItem(it) }
+                }
+            } else {
+                LazyColumn(
+                    state = studioListState,
+                    modifier = Modifier.padding(padding).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item(key = "header", contentType = "header") { SectionRule(headerText) }
+                    // Batch 103: contentType seragam -> Compose memakai ulang node kartu antar-entri saat menggulir.
+                    items(entries, key = { it.id }, contentType = { "entry" }) { entryItem(it) }
                 }
             }
         }
@@ -5326,7 +5378,7 @@ private fun ReeditSheet(entry: VideoHistoryEntry, onDismiss: () -> Unit, onPick:
 }
 
 /** Batch 103: cache thumbnail Riwayat (LRU ~8MB, kunci = id entri). Tanpa ini tiap kartu yang masuk lagi saat menggulir mendecode ulang JPEG dari disk. */
-private val historyThumbCache = object : android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
+private val historyThumbCache = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
 }
 
@@ -5395,10 +5447,106 @@ private fun HistoryAction(
     }
 }
 
+@Composable
+private fun HistoryMenuItem(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
+    val color = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint
+    DropdownMenuItem(
+        modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
+        text = { Text(label, color = color) },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = color) },
+        onClick = onClick
+    )
+}
+
+/**
+ * Ubin Riwayat mode grid seragam: thumbnail persegi + tepat dua baris teks (dikecilkan sampai muat), sehingga semua ubin sama
+ * tinggi. Semua aksi kartu daftar tersedia lewat tombol menu; tekan-lama tetap masuk mode pilih.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryGridTile(
+    entry: VideoHistoryEntry,
+    thumb: Bitmap?,
+    labels: HistoryLabels,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    menu: @Composable (dismiss: () -> Unit) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val scrim = Color.Black.copy(alpha = 0.55f)
+    GpuCachedLayer(margin = depthCardLayerMargin(), modifier = Modifier.fillMaxWidth()) {
+        DepthCard(
+            inset = isSelected,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClickLabel = "Pilih beberapa", onLongClick = onLongPress)
+        ) {
+            Column(modifier = Modifier.padding(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = remember(thumb) { thumb.asImageBitmap() },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") Icons.Filled.Gif else Icons.Filled.Movie,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (selectionMode) {
+                        Icon(
+                            if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                            contentDescription = if (isSelected) "Terpilih" else "Belum dipilih",
+                            tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(scrim, CircleShape).size(28.dp)
+                        )
+                    } else {
+                        Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                            ReliefIconButton(
+                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); menuOpen = true },
+                                modifier = Modifier.size(48.dp).padding(6.dp).background(scrim, CircleShape)
+                            ) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Lainnya", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                menu { menuOpen = false }
+                            }
+                        }
+                    }
+                }
+                FitText(
+                    labels.title,
+                    modifier = Modifier.padding(top = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FitText(labels.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StudioEntryCard(
     entry: VideoHistoryEntry,
+    grid: Boolean,
     selectionMode: Boolean,
     isSelected: Boolean,
     onLongPress: () -> Unit,
@@ -5418,7 +5566,7 @@ private fun StudioEntryCard(
     LaunchedEffect(entry.id) {
         if (thumb == null) {
             val loaded = withContext(Dispatchers.IO) {
-                runCatching { loadHistoryThumbnail(context, entry, 240) }.getOrNull()
+                runCatching { loadHistoryThumbnail(context, entry, HISTORY_THUMB_PX) }.getOrNull()
             }
             if (loaded != null) historyThumbCache.put(entry.id, loaded)
             thumb = loaded
@@ -5426,6 +5574,27 @@ private fun StudioEntryCard(
     }
     val labels = remember(entry) { historyEntryLabels(entry) }
     var menuOpen by remember { mutableStateOf(false) }
+
+    if (grid) {
+        HistoryGridTile(
+            entry = entry,
+            thumb = thumb,
+            labels = labels,
+            selectionMode = selectionMode,
+            isSelected = isSelected,
+            onClick = { if (selectionMode) onToggleSelect() else onShowDetail() },
+            onLongPress = onLongPress,
+            menu = { dismiss ->
+                if (onOpenInGallery != null) HistoryMenuItem(Icons.Filled.PlayArrow, "Buka") { dismiss(); onOpenInGallery() }
+                HistoryMenuItem(Icons.Filled.Share, "Bagikan") { dismiss(); onShare() }
+                HistoryMenuItem(Icons.Filled.Edit, "Edit ulang") { dismiss(); onEditAgain() }
+                HistoryMenuItem(Icons.Filled.Info, "Detail") { dismiss(); onShowDetail() }
+                HistoryMenuItem(Icons.Filled.ContentCopy, "Salin nama berkas") { dismiss(); onCopyName() }
+                HistoryMenuItem(Icons.Filled.Delete, "Hapus", MaterialTheme.colorScheme.error) { dismiss(); onDelete() }
+            }
+        )
+        return
+    }
 
     // Batch 106 (user: Riwayat berat di GPU): kartu (quad bake + thumbnail + teks + 4 aksi ber-klip) dirender SEKALI ke tekstur;
     // tiap frame gulir hanya 1 quad per kartu. Margin = jangkauan bayangan kartu agar tak terpotong batas layer.

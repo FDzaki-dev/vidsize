@@ -198,4 +198,24 @@
     <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
     <Source name="Signature.kt"/>
   </Match>
+  <!-- Batch 164 (run #104): semua titik berparameter $composer atau Continuation sintetis (lambda suspend); pola Batch 65/67/107. -->
+  <Match>
+    <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
+    <Source name="HistoryViewer.kt"/>
+  </Match>
+  <Match>
+    <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
+    <Source name="FilmstripExtractor.kt"/>
+  </Match>
+  <!-- Batch 164 (run #104): null sintetis dari mesin korutin; di sumber kedua argumen non-null. -->
+  <Match>
+    <Bug pattern="NP_NONNULL_PARAM_VIOLATION"/>
+    <Class name="com.example.videoresizer.VideoPickerScreenKt"/>
+    <Method name="prewarmVideoPicker"/>
+  </Match>
+  <!-- Batch 164 (run #104): setter field @Volatile pada object PickerCache (singleton), disengaja; pola Batch 90. -->
+  <Match>
+    <Bug pattern="ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"/>
+    <Class name="com.example.videoresizer.PickerCache"/>
+  </Match>
 </FindBugsFilter>

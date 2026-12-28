@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 163**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 164**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 163]
+## [RESUME POINT — Batch 164]
+BUG pratinjau terpotong di atas + isi "mendut" saat kontrol tampil (rekaman user 28 Des 2026, v163) -> SELESAI di ZIP v164, NOT VERIFIED -> NEXT: push; cek laporan (SpotBugs harus 0); di HP ketuk tampil/sembunyi kontrol (potret+lanskap), layar penuh editor. GOTCHA: jendela Dialog penuh WAJIB `Window.fillPhysicalScreen()` (HistoryViewer.kt).
+
+## Sebelumnya (Batch 163)
 FEAT bilah geser waktu + poles premium (user 28 Des 2026) -> SELESAI utk pratinjau & grid Riwayat di ZIP v163, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek scrub, ketuk ganda, auto-sembunyi, bilah sistem, grup tanggal, beralih daftar/grid. Layar lain BELUM dipoles (tunggu arahan user). GOTCHA: GIF tak punya seek (AnimatedImageDrawable).
 
 ## Sebelumnya (Batch 162)

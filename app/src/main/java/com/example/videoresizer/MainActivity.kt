@@ -4120,13 +4120,7 @@ private fun VideoFullscreenDialog(
         DisposableEffect(dialogView) {
             val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, dialogView) }
-            window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-            window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
-            if (window != null) {
-                val lp = window.attributes
-                lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                window.attributes = lp
-            }
+            window?.fillPhysicalScreen()
             controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             onDispose { controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }

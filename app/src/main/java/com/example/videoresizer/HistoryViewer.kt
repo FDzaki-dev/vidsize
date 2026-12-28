@@ -3,8 +3,11 @@ package com.example.videoresizer
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.view.Window
+import android.view.WindowManager
 import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -183,15 +186,35 @@ internal fun historyDayLabel(createdAt: Long): String {
     }
 }
 
-/** Jendela dialog selebar layar, hitam, dengan ikon status terang. */
+/**
+ * Jendela dialog seluas layar fisik. Jendela dialog bawaan menghindari bilah status dan poni, sehingga layar di belakangnya mengintip
+ * di atas dan ukurannya berubah tiap bilah sistem tampil/sembunyi (isi "mendut"). `fitInsetsTypes = 0` + cutout ALWAYS membuat
+ * ukurannya tetap. Dipakai penampil Riwayat dan layar penuh editor.
+ */
+internal fun Window.fillPhysicalScreen() {
+    setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+    setBackgroundDrawable(ColorDrawable(android.graphics.Color.BLACK))
+    attributes = attributes.apply {
+        fitInsetsTypes = 0
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    }
+    // Warna bilah dari tema Activity akan menutup tepi atas/bawah dengan pita buram bila tak ditransparankan.
+    @Suppress("DEPRECATION")
+    statusBarColor = android.graphics.Color.TRANSPARENT
+    @Suppress("DEPRECATION")
+    navigationBarColor = android.graphics.Color.TRANSPARENT
+    isStatusBarContrastEnforced = false
+    isNavigationBarContrastEnforced = false
+}
+
+/** Jendela penampil: layar fisik penuh, ikon status terang, bilah sistem mengikuti kontrol. */
 @Composable
 private fun ViewerWindow(barsVisible: Boolean) {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window
     val controller = remember(window) { window?.let { WindowCompat.getInsetsController(it, view) } }
     DisposableEffect(window) {
-        window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-        window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+        window?.fillPhysicalScreen()
         controller?.isAppearanceLightStatusBars = false
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         onDispose { }
@@ -202,6 +225,9 @@ private fun ViewerWindow(barsVisible: Boolean) {
     }
 }
 
+private val SideCutout: WindowInsets
+    @Composable get() = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+
 private val TopScrim = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
 private val BottomScrim = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)))
 
@@ -211,7 +237,7 @@ private fun ViewerTopBar(createdAt: Long, counter: String, onBack: () -> Unit) {
     val day = remember(createdAt) { historyDayLabel(createdAt) }
     val time = remember(createdAt) { SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(createdAt)) }
     Row(
-        Modifier.fillMaxWidth().background(TopScrim).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+        Modifier.fillMaxWidth().background(TopScrim).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(SideCutout).padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BarButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onClick = onBack)
@@ -228,7 +254,7 @@ private fun ViewerTopBar(createdAt: Long, counter: String, onBack: () -> Unit) {
 private fun ViewerBottomBar(actions: HistoryEntryActions, modifier: Modifier = Modifier) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
-        modifier.fillMaxWidth().background(BottomScrim).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        modifier.fillMaxWidth().background(BottomScrim).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).windowInsetsPadding(SideCutout).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         BarAction(Icons.Filled.Share, "Bagikan", Modifier.weight(1f), actions.onShare)
@@ -408,7 +434,7 @@ private fun VideoPage(uri: Uri, state: PageState) {
                 detectTapGestures(
                     onTap = { latest.onChrome(!latest.chrome) },
                     onDoubleTap = { offset ->
-                        val step = if (offset.x < size.width / 2) -SKIP_MS else SKIP_MS
+                        val step = if (offset.x < size.width / 2f) -SKIP_MS else SKIP_MS
                         seekTo(player.currentPosition + step, exact = true)
                     }
                 )
@@ -454,7 +480,7 @@ private fun Timeline(
     val total = durationMs.coerceAtLeast(1L).toFloat()
     val fraction = (positionMs / total).coerceIn(0f, 1f)
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+        Modifier.fillMaxWidth().windowInsetsPadding(SideCutout).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

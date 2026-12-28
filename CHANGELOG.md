@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 164: jendela pratinjau penuh
+
+- Pratinjau Riwayat & layar penuh editor menutup area status bar/poni; isi tak lagi bergeser saat kontrol tampil/sembunyi.
+- SpotBugs run #104: bagi ketuk ganda pakai pecahan; noise sintetis disaring sempit.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 163: pratinjau lengkap + poles Riwayat
 
 - Pratinjau: bilah geser waktu, putar/jeda, bisukan, ketuk ganda lompat 5 dtk, mode imersif, bilah aksi berlabel.
@@ -81,10 +87,4 @@
 
 - Warna teks dan garis bawah tab ikut meluncur bersama penanda.
 - Thumbnail hasil baru melewati bingkai pembuka yang hitam (coba detik 1 lalu 3).
-- NOT VERIFIED di CI/HP.
-
-## Batch 149: bar tab meluncur
-
-- Geser jari di bar tab: penanda aktif mengikuti jari dan isi berganti mengikuti.
-- Ketuk tab atau geser isi: penanda meluncur ke tab tujuan.
 - NOT VERIFIED di CI/HP.

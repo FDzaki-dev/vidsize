@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 156**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 157**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 156]
+## [RESUME POINT — Batch 157]
+BUG latar Cosmic Dusk terlalu kosong + garis potong bayangan di bawah judul (screenshot user) -> SELESAI di ZIP v157, NOT VERIFIED (tanpa kompilasi; rancangan hanya dipratinjau lewat tiruan Python) -> NEXT: push; cek laporan; di HP cek latar di Beranda/Resizer/Riwayat + panel Tema, keterbacaan teks bawah. GOTCHA: garis potong = bayangan kartu dipangkas `verticalScroll`; hanya dilemahkan (`DuskDepth.shadowAlpha` 0,55).
+
+## Sebelumnya (Batch 156)
 FEAT tema Cosmic Dusk (ganti Cosmic Orange) -> SELESAI di ZIP v156, NOT VERIFIED (tanpa kompilasi) -> NEXT: push; cek laporan CI; di HP cek tema Cosmic Dusk + Nocturnal Mangrove (Beranda, panel Tema, tombol utama, saklar, slider, dialog). GOTCHA: enum TETAP `COSMIC_ORANGE`; `primary` = #A78BFA, blok CTA = gradien lewat `accentGradient()` + teks `accentContent()` (putih). Tak dipakai dari config: font bundel, blur kaca, warna status sukses/peringatan/info, sintaks editor.
 
 ## Sebelumnya (Batch 155)

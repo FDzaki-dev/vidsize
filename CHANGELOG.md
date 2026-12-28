@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 157: latar Cosmic Dusk dirancang ulang
+
+- Latar baru: pita galaksi, rasi, bulan sabit, planet bercincin, matahari terbit, pegunungan berlapis.
+- Bayangan kartu tema ini diperlemah (garis potong di bawah judul).
+- NOT VERIFIED di CI/HP.
+
 ## Batch 156: tema Cosmic Dusk
 
 - Cosmic Orange diganti Cosmic Dusk (palet, tipografi, radius, latar, kartu, hero, tombol utama bergradien); pilihan tersimpan tetap berlaku.
@@ -85,10 +91,3 @@
 - Kartu alat diberi motif khas (batang ukuran, tumpukan hasil); kepala seksi bergaris; baris permata ikut sudut tema.
 - `ui/theme/Signature.kt` baru. SpotBugs `SF_SWITCH_NO_DEFAULT` `drawHeroArt` disaring sempit.
 - NOT VERIFIED di CI/HP.
-
-## Batch 142: tema Midnight Neon diganti Synthwave Noir
-
-- Palet aspal/indigo/magenta-violet sesuai spesifikasi tema 04; sudut 2dp; judul berjarak 0,14em, label monospace.
-- Relief keras tanpa blur (3 lapis ekstrusi, lekuk bergaris tegas); ornamen horizon grid terukir + cakram surya terbelah.
-- Enum `MIDNIGHT_NEON` dipertahankan: pilihan tema tersimpan tetap berlaku.
-- 6 berkas kode: tema tersebar di warna, bentuk, huruf, kedalaman, ornamen, label. NOT VERIFIED di CI/HP.

@@ -320,7 +320,7 @@ private val BurgundyDepth = DepthSpec(
 private val DuskDepth = DepthSpec(
     bodyHi = Color(0xFF1A1D33), bodyLo = DuskSurface,
     wellDark = Color(0xFF040409), wellLight = DuskAbyss,
-    shadow = Color(0xFF020206), shadowAlpha = 0.92f,
+    shadow = Color(0xFF020206), shadowAlpha = 0.55f,
     highlight = Color(0xFFC4B5FD), highlightAlpha = 0.13f,
     insetShadowAlpha = 0.90f, insetHighlightAlpha = 0.12f,
     sheenAlpha = 0.04f, rimLightAlpha = 0.22f, rimDarkAlpha = 0.50f, lipDarkAlpha = 0.60f, lipLightAlpha = 0.10f

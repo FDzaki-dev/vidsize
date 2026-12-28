@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 166: kecerahan/volume lewat usap
+
+- Usap vertikal kiri = kecerahan, kanan = volume; indikator vertikal fade di samping tombol jeda tanpa memunculkan panel.
+- Slider datar di bilah bawah (Batch 165) dihapus.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 165: slider kecerahan + volume
 
 - Penampil Riwayat: slider berlabel ramping; ruang bilah dicadangkan agar pratinjau tak tertutup.
@@ -81,10 +87,4 @@
 
 - Tombol Proses semua dan Batalkan batch pindah ke dok tetap di bawah.
 - Jarak halaman disamakan; kepala seksi Caption.
-- NOT VERIFIED di CI/HP.
-
-## Batch 151: refactor UI premium tahap 4a (Kompres, GIF)
-
-- Tombol dan progres Kompres pindah ke dok tetap di bawah.
-- Jarak halaman GIF dan Kompres disamakan dengan Resizer; kepala seksi Tingkat Kompresi.
 - NOT VERIFIED di CI/HP.

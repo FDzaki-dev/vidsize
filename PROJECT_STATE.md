@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 165**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 166**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 165]
+## [RESUME POINT — Batch 166]
+FEAT kecerahan/volume = usap vertikal + indikator vertikal (user tolak slider datar v165, 28 Des 2026) -> SELESAI di ZIP v166, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek usap kiri/kanan (panel tak boleh muncul), geser antar-entri, ketuk, ketuk ganda, GIF (kiri saja), lanskap. GOTCHA: gestur di `levelSwipe` (root ViewerPage); indikator di luar pager, sejajar `viewportFor`.
+
+## Sebelumnya (Batch 165)
 FEAT slider kecerahan + volume di pratinjau Riwayat (user 28 Des 2026) -> SELESAI di ZIP v165, NOT VERIFIED -> NEXT: push; cek laporan (SpotBugs 0, KOTLIN_WARN PASS); di HP cek kedua slider, tombol volume fisik, GIF (kecerahan saja), lanskap, video 9:16. GOTCHA: kecerahan hanya `screenBrightness` jendela dialog (tanpa izin); ruang bilah = `viewport` tetap. Bug v163 (kliping/mendut) dikonfirmasi user teratasi di v164.
 
 ## Sebelumnya (Batch 164)

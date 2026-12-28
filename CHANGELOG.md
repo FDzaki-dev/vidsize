@@ -1,5 +1,12 @@
 # Changelog
 
+## Batch 159: pemuatan konten dipercepat
+
+- Pemilih video: daftar disiapkan saat app dibuka dan di-cache; thumbnail di-cache.
+- Filmstrip trim: muncul bertahap, memakai keyframe, bisa dibatalkan, di-cache.
+- Riwayat: daftar tampil dulu, pemangkasan berkas hilang menyusul.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 158: senja orbital Cosmic Dusk
 
 - Pegunungan + matahari terbit diganti lengkung planet, pita atmosfer, bintang senja, dan satelit kecil.
@@ -82,11 +89,4 @@
 - Keadaan kosong "Pilih video" = bingkai bidik (dipakai Resize, GIF, Kompres).
 - Dok ekspor menampilkan ringkasan potongan, rasio, dan resolusi di atas tombol.
 - Tab pengaturan minimal 48dp + garis penanda aktif; judul seksi bergaris (juga di Ekspor Batch).
-- NOT VERIFIED di CI/HP.
-
-## Batch 144: rapikan Beranda dari tangkapan layar + temuan run #83
-
-- Synthwave Noir: cakram hanya di kartu utama (dulu menabrak motif kartu alat); kisi tak lagi melintasi baris aksi; latar diredam.
-- Jarak huruf judul kartu/baris dirapatkan ("Kompres Video" tak perlu dikecilkan); blok permata diberi dasar.
-- 2 temuan SpotBugs `Signature.kt` disaring. 3 berkas kode karena tabrakan tersebar di ornamen, huruf, dan layar.
 - NOT VERIFIED di CI/HP.

@@ -655,6 +655,7 @@ private fun prefillTrimRange(startMs: Long, endMs: Long, durationMs: Long): Clos
 // Batch 87: kurva navigasi iOS sungguhan (cubic-bezier 0.32,0.72,0,1: cepat di awal, mendarat lembut) menggantikan ease-in-out generik.
 private val IosPushEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val IOS_PUSH_MS = 420
+private const val FILMSTRIP_FRAMES = 8
 private const val IOS_POP_MS = 360
 private const val LOG_TAG = "VidsizeMain"
 private const val GOVERNOR_WINDOW = 120
@@ -819,6 +820,10 @@ private fun VideoResizerApp(
     // `settledScreen` tertinggal satu durasi transisi dari `screen`; layar di bawah overlay yang sudah menutup penuh tidak lagi
     // DIGAMBAR (tetap terkomposisi -> state/coroutine aman). Selama transisi dua layar digambar. Beranda juga bergeser paralaks
     // ke kiri + meredup (gaya push iOS) dan di-cache sebagai tekstur selama bergerak.
+    // Daftar video disiapkan di latar sejak app dibuka, sehingga pemilih tampil tanpa menunggu.
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { prewarmVideoPicker(appContext) }
+
     var settledScreen by remember { mutableStateOf(screen) }
     LaunchedEffect(screen) {
         delay(IOS_PUSH_MS + 80L)
@@ -1780,10 +1785,8 @@ private fun ResizerScreen(
     LaunchedEffect(selectedUri, durationMs) {
         val uri = selectedUri
         filmstrip = emptyList()
-        if (uri != null && durationMs > 0) {
-            filmstrip = withContext(Dispatchers.IO) {
-                FilmstripExtractor.extract(context, uri, durationMs, count = 8)
-            }
+        if (uri != null) {
+            FilmstripExtractor.stream(context, uri, durationMs, FILMSTRIP_FRAMES).collect { filmstrip = it }
         }
     }
 
@@ -2948,13 +2951,9 @@ private fun BatchScreen(onBack: () -> Unit) {
     LaunchedEffect(items) {
         val missing = items.map { it.uri }.filter { it !in thumbnails }
         if (missing.isEmpty()) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            for (uri in missing) {
-                val frame = FilmstripExtractor.extract(context, uri, durationMs = 1L, count = 1, targetHeightPx = 96).firstOrNull()
-                if (frame != null) {
-                    thumbnails = thumbnails + (uri to frame)
-                }
-            }
+        for (uri in missing) {
+            FilmstripExtractor.stream(context, uri, durationMs = 1L, count = 1, targetHeightPx = 96)
+                .collect { frames -> thumbnails = thumbnails + (uri to frames.first()) }
         }
     }
 
@@ -3922,6 +3921,7 @@ private fun VideoEditorPreview(
                             .fillMaxWidth()
                             .height(trackHeight)
                             .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .onSizeChanged { trackWidthPx = it.width.toFloat() },
                     ) {
                         filmstrip.forEach { frame ->
@@ -3932,6 +3932,8 @@ private fun VideoEditorPreview(
                                 modifier = Modifier.weight(1f).fillMaxHeight()
                             )
                         }
+                        // Slot frame yang belum selesai didecode tetap kosong agar frame yang ada tak melar.
+                        repeat(FILMSTRIP_FRAMES - filmstrip.size) { Spacer(Modifier.weight(1f)) }
                     }
                 } else {
                     Box(
@@ -4981,12 +4983,15 @@ private fun StudioScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(reloadTick) {
-        val loaded = withContext(Dispatchers.IO) {
-            VideoHistoryStore.pruneMissingGalleryCopies(context)
-            VideoHistoryStore.getAll(context)
-        }
+        // Tampilkan daftar tersimpan dulu; pemeriksaan salinan Galeri (query + buka berkas per entri) menyusul.
+        var loaded = withContext(Dispatchers.IO) { VideoHistoryStore.getAll(context) }
         if (loaded != entries) entries = loaded
         hasLoaded = true
+        val pruned = withContext(Dispatchers.IO) { VideoHistoryStore.pruneMissingGalleryCopies(context) }
+        if (pruned > 0) {
+            loaded = withContext(Dispatchers.IO) { VideoHistoryStore.getAll(context) }
+            entries = loaded
+        }
         // Entri terpilih yang baru dibuang tak boleh tersisa di pilihan (jumlah/aksi massal memakai selectedIds).
         val liveIds = HashSet<String>()
         for (entry in loaded) liveIds.add(entry.id)
@@ -6206,10 +6211,9 @@ private fun GifScreen(
 
     LaunchedEffect(selectedUri, durationMs) {
         val uri = selectedUri
-        filmstrip = if (uri != null && durationMs > 0) {
-            withContext(Dispatchers.IO) { FilmstripExtractor.extract(context, uri, durationMs, count = 8) }
-        } else {
-            emptyList()
+        filmstrip = emptyList()
+        if (uri != null) {
+            FilmstripExtractor.stream(context, uri, durationMs, FILMSTRIP_FRAMES).collect { filmstrip = it }
         }
     }
 
@@ -6966,10 +6970,9 @@ private fun CompressorScreen(
 
     LaunchedEffect(selectedUri, durationMs) {
         val uri = selectedUri
-        filmstrip = if (uri != null && durationMs > 0) {
-            withContext(Dispatchers.IO) { FilmstripExtractor.extract(context, uri, durationMs, count = 8) }
-        } else {
-            emptyList()
+        filmstrip = emptyList()
+        if (uri != null) {
+            FilmstripExtractor.stream(context, uri, durationMs, FILMSTRIP_FRAMES).collect { filmstrip = it }
         }
     }
 

@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 158**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 159**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 158]
+## [RESUME POINT — Batch 159]
+FEAT pemuatan konten lebih cepat (user 28 Des 2026) -> SELESAI di ZIP v159, NOT VERIFIED (tanpa kompilasi Gradle) -> NEXT: push; cek laporan; di HP cek pemilih video (buka ulang instan, video baru muncul), filmstrip 3 editor (termasuk video GOP panjang/rekaman layar), Batch, Riwayat. GOTCHA: `FilmstripExtractor.stream` = Flow (kumpulkan di Main, jangan bungkus `withContext`); `PickerCache` hidup selama proses; 3 berkas kode karena kontrak extract -> stream.
+
+## Sebelumnya (Batch 158)
 BUG lanskap gunung + matahari terbit tak sesuai konsep Cosmic Dusk (screenshot user 28 Des 2026) -> diganti "senja orbital" (`duskOrbitalDusk`, `Ornaments.kt`) di ZIP v158, NOT VERIFIED (tanpa kompilasi Gradle; hanya pratinjau tiruan) -> NEXT: push; cek laporan (SpotBugs harus 0); di HP cek latar Beranda/Resizer/Riwayat + panel Tema, keterbacaan teks bawah. GOTCHA: tema ini HANYA elemen angkasa; jangan tambah lanskap darat.
 
 ## Sebelumnya (Batch 157)

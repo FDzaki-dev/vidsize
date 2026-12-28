@@ -4,37 +4,71 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.LruCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 /** Extracts a handful of evenly-spaced frames from a video, for use as a trim-scrubber filmstrip. */
 object FilmstripExtractor {
 
+    private const val CACHE_BYTES = 8 * 1024 * 1024
+    private const val MAX_ASPECT = 4
+
+    /** Strip yang sudah lengkap, supaya video yang sama tampil lagi tanpa decode ulang. */
+    private val cache = object : LruCache<String, List<Bitmap>>(CACHE_BYTES) {
+        override fun sizeOf(key: String, value: List<Bitmap>): Int = value.sumOf { it.byteCount }
+    }
+
     /**
-     * Returns up to [count] downsized frame bitmaps spread evenly across the
-     * video's full duration. Intended to be called from a background
-     * dispatcher (e.g. `Dispatchers.IO`) since frame decoding takes tens of
-     * milliseconds per frame and would jank the UI if run on the main thread.
+     * Memancarkan strip yang tumbuh satu frame demi satu (hingga [count]) tersebar merata sepanjang video.
+     * Decode berjalan di IO; membatalkan pengumpul menghentikan decode pada frame berikutnya.
      */
-    fun extract(context: Context, uri: Uri, durationMs: Long, count: Int, targetHeightPx: Int = 160): List<Bitmap> {
-        if (durationMs <= 0 || count <= 0) return emptyList()
+    fun stream(context: Context, uri: Uri, durationMs: Long, count: Int, targetHeightPx: Int = 160): Flow<List<Bitmap>> =
+        flow {
+            if (durationMs <= 0 || count <= 0) return@flow
+            val key = "$uri|$durationMs|$count|$targetHeightPx"
+            val cached = cache.get(key)
+            if (cached != null) {
+                emit(cached)
+            } else {
+                decode(context, uri, durationMs, count, targetHeightPx)?.let { cache.put(key, it) }
+            }
+        }.flowOn(Dispatchers.IO)
+
+    /** Mengembalikan strip lengkap untuk di-cache, atau null bila ada frame yang gagal. */
+    private suspend fun FlowCollector<List<Bitmap>>.decode(
+        context: Context,
+        uri: Uri,
+        durationMs: Long,
+        count: Int,
+        height: Int
+    ): List<Bitmap>? {
         val retriever = MediaMetadataRetriever()
         val frames = mutableListOf<Bitmap>()
         try {
-            retriever.setDataSource(context, uri)
-            for (i in 0 until count) {
+            val opened = runCatching { retriever.setDataSource(context, uri) }.isSuccess
+            var lastSync: Bitmap? = null
+            for (i in 0 until if (opened) count else 0) {
                 val fraction = if (count == 1) 0.0 else i.toDouble() / (count - 1)
                 val timeUs = (fraction * durationMs * 1000).toLong()
-                val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: continue
-                val scale = targetHeightPx.toFloat() / frame.height
-                val targetWidth = (frame.width * scale).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeightPx, true)
-                if (scaled !== frame) frame.recycle()
-                frames.add(scaled)
+                // Keyframe dulu (cepat). Seek presisi hanya bila keyframe-nya sama dengan posisi sebelumnya (GOP panjang).
+                val sync = frameAt(retriever, timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, height)
+                val repeated = sync != null && lastSync?.sameAs(sync) == true
+                val exact = if (repeated) frameAt(retriever, timeUs, MediaMetadataRetriever.OPTION_CLOSEST, height) else null
+                lastSync = sync
+                val frame = exact ?: sync ?: frames.lastOrNull() ?: continue
+                frames.add(frame)
+                emit(frames.toList())
             }
-        } catch (_: Exception) {
-            // Return whatever frames were successfully extracted before the failure.
         } finally {
             retriever.release()
         }
-        return frames
+        return frames.takeIf { it.size == count }
     }
+
+    private fun frameAt(retriever: MediaMetadataRetriever, timeUs: Long, option: Int, height: Int): Bitmap? =
+        runCatching { retriever.getScaledFrameAtTime(timeUs, option, height * MAX_ASPECT, height) }.getOrNull()
 }

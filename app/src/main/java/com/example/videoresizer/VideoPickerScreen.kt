@@ -3,9 +3,11 @@ package com.example.videoresizer
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -150,6 +152,25 @@ private suspend fun queryDeviceVideos(context: Context): List<DeviceVideo> = wit
     results
 }
 
+/**
+ * Cache proses untuk pemilih: daftar terakhir tampil seketika (disegarkan diam-diam) dan thumbnail tak didecode ulang.
+ */
+private object PickerCache {
+    private const val THUMB_BYTES = 16 * 1024 * 1024
+
+    @Volatile
+    var videos: List<DeviceVideo> = emptyList()
+
+    val thumbs = object : LruCache<Long, Bitmap>(THUMB_BYTES) {
+        override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
+    }
+}
+
+/** Mengisi daftar pemilih lebih awal (saat app dibuka) bila izin sudah ada, sehingga bukaan pertama pun instan. */
+internal suspend fun prewarmVideoPicker(context: Context) {
+    if (hasVideoReadPermission(context)) PickerCache.videos = queryDeviceVideos(context)
+}
+
 private fun formatPickerDuration(ms: Long): String {
     val totalSec = ms / 1000
     val m = totalSec / 60
@@ -209,20 +230,14 @@ private fun buildFolders(videos: List<DeviceVideo>): List<DeviceFolder> =
 @Composable
 private fun VideoRowThumbnail(uri: Uri, id: Long, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var bitmap by remember(id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var bitmap by remember(id) { mutableStateOf(PickerCache.thumbs.get(id)) }
     LaunchedEffect(id) {
-        bitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.contentResolver.loadThumbnail(uri, Size(200, 200), null)
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Video.Thumbnails.getThumbnail(
-                        context.contentResolver, id, MediaStore.Video.Thumbnails.MINI_KIND, null
-                    )
-                }
-            }.getOrNull()
+        if (bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.loadThumbnail(uri, Size(200, 200), null) }.getOrNull()
         }
+        if (loaded != null) PickerCache.thumbs.put(id, loaded)
+        bitmap = loaded
     }
     Box(
         modifier = modifier
@@ -420,8 +435,8 @@ internal fun VideoPickerScreen(
     val scope = rememberCoroutineScope()
 
     var hasPermission by remember { mutableStateOf(hasVideoReadPermission(context)) }
-    var isLoading by remember { mutableStateOf(true) }
-    var allVideos by remember { mutableStateOf<List<DeviceVideo>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(PickerCache.videos.isEmpty()) }
+    var allVideos by remember { mutableStateOf(PickerCache.videos) }
     var tab by remember { mutableStateOf(PickerTab.VIDEOS) }
     var sort by remember { mutableStateOf(PickerSort.NEWEST) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -432,8 +447,10 @@ internal fun VideoPickerScreen(
     ) { granted -> hasPermission = granted }
 
     suspend fun reload() {
-        isLoading = true
-        allVideos = queryDeviceVideos(context)
+        isLoading = allVideos.isEmpty()
+        val fresh = queryDeviceVideos(context)
+        PickerCache.videos = fresh
+        allVideos = fresh
         isLoading = false
     }
 
@@ -522,8 +539,10 @@ internal fun VideoPickerScreen(
                 else -> {
                     val folder = openFolder
                     if (folder != null || tab == PickerTab.VIDEOS) {
-                        val list = if (folder != null) allVideos.filter { it.bucketId == folder.bucketId } else allVideos
-                        val sortedList = sortedVideos(list, sort)
+                        val sortedList = remember(allVideos, folder, sort) {
+                            val list = if (folder != null) allVideos.filter { it.bucketId == folder.bucketId } else allVideos
+                            sortedVideos(list, sort)
+                        }
                         if (sortedList.isEmpty()) {
                             PickerEmptyState("Tidak ada video ditemukan.")
                         } else {
@@ -534,7 +553,7 @@ internal fun VideoPickerScreen(
                             }
                         }
                     } else {
-                        val folders = buildFolders(allVideos)
+                        val folders = remember(allVideos) { buildFolders(allVideos) }
                         if (folders.isEmpty()) {
                             PickerEmptyState("Tidak ada folder video ditemukan.")
                         } else {

@@ -641,6 +641,32 @@ private fun VideoPage(uri: Uri, state: PageState) {
     }
 }
 
+/** Slider garis tipis bertombol bulat untuk bilah waktu. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThinSlider(
+    fraction: Float,
+    description: String,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Slider(
+        value = fraction,
+        onValueChange = onChange,
+        onValueChangeFinished = onFinished,
+        enabled = enabled,
+        modifier = modifier.semantics { contentDescription = description },
+        thumb = { Box(Modifier.size(14.dp).background(Color.White, CircleShape)) },
+        track = {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f))) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Color.White))
+            }
+        }
+    )
+}
+
 /** Bilah geser waktu: posisi, garis tipis bertombol bulat, durasi, dan bisukan. */
 @Composable
 private fun Timeline(

@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 167: perbaiki build + nama log seragam
+
+- Kembalikan `ThinSlider` yang terhapus di Batch 166 (build gagal run 193).
+- Artifact log gagal: `VS_log_batch-<B>_run-<N>`, seragam dengan laporan.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 166: kecerahan/volume lewat usap
 
 - Usap vertikal kiri = kecerahan, kanan = volume; indikator vertikal fade di samping tombol jeda tanpa memunculkan panel.
@@ -81,10 +87,4 @@
 ## Batch 153: refactor UI premium tahap 5 (panel Tema)
 
 - Miniatur tiap tema kini meniru Beranda baru (bingkai rasio, kepala seksi, motif kartu).
-- NOT VERIFIED di CI/HP.
-
-## Batch 152: refactor UI premium tahap 4b (Batch)
-
-- Tombol Proses semua dan Batalkan batch pindah ke dok tetap di bawah.
-- Jarak halaman disamakan; kepala seksi Caption.
 - NOT VERIFIED di CI/HP.

@@ -104,7 +104,7 @@ jobs:
             echo "tag=$RELEASE_TAG"
             echo "release_name=v$VERSION_NAME"
             echo "apk_name=Vidsize-${VERSION_NAME}.apk"
-            echo "log_name=Vidsize-log-gagal-${GITHUB_RUN_NUMBER}"
+            echo "log_name=$(bash .github/scripts/label.sh log)"
           } >> "$GITHUB_OUTPUT"
           echo "Resolved version: $VERSION_NAME (tag $RELEASE_TAG, commit $(git rev-parse --short HEAD))"
 
@@ -211,7 +211,7 @@ jobs:
 
       # Failed-build counterpart to the APK artifact above: whenever any earlier step in this job fails (compile error,
       # signing error, etc.), this uploads the captured Gradle output plus any Gradle/lint report files as a downloadable
-      # artifact named Vidsize-log-gagal-<run number> — so diagnosing a failure doesn't require GitHub's separate
+      # artifact named VS_log_batch-<B>_run-<N> — so diagnosing a failure doesn't require GitHub's separate
       # "download log archive" UI export.
       - name: Unggah log gagal
         if: failure()

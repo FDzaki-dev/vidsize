@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 162: pratinjau Riwayat + grid polos
+
+- Ketuk entri = pratinjau layar penuh (geser antar-entri, video/GIF diputar); detail pindah ke menu.
+- Grid: thumbnail persegi polos 3 kolom, tanpa kartu/teks/tombol menu.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 161: Riwayat tampilan grid seragam
 
 - Tombol beralih Daftar/Grid di header Riwayat; pilihan tersimpan.
@@ -81,10 +87,4 @@
 
 - Bar tab dan isi tab Resizer bisa digeser kiri/kanan; isi mengikuti jari.
 - Riwayat: keadaan kosong berbingkai, kepala seksi berisi jumlah hasil, garis pemisah aksi di kartu.
-- NOT VERIFIED di CI/HP.
-
-## Batch 147: ganti tab Resizer seketika
-
-- Tak ada lagi area kosong sekejap saat pindah tab.
-- Durasi potong ganda dalam kurung dihapus (sudah ada di dok), jadi info video tetap dua baris.
 - NOT VERIFIED di CI/HP.

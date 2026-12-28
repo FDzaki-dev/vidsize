@@ -664,7 +664,7 @@ private val IosPushEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val IOS_PUSH_MS = 420
 private const val FILMSTRIP_FRAMES = 8
 private const val KEY_HISTORY_GRID = "history_grid_mode"
-private const val HISTORY_TILE_MIN_DP = 148
+private const val HISTORY_TILE_MIN_DP = 112
 private const val HISTORY_THUMB_PX = 360
 private const val IOS_POP_MS = 360
 private const val LOG_TAG = "VidsizeMain"
@@ -5111,6 +5111,49 @@ private fun StudioScreen(
         if (selectionMode) exitSelection() else onBack()
     }
 
+    var viewerId by remember { mutableStateOf<String?>(null) }
+    fun actionsFor(entry: VideoHistoryEntry) = HistoryEntryActions(
+        onShowDetail = { detailEntry = entry },
+        onEditAgain = {
+            viewerId = null
+            if (entry.kind == "GIF_COMPRESS") {
+                // Jalur lama (Batch 57: "Kompres GIF" dihapus): sumbernya berkas GIF, bukan video -> pemeriksaan gagal dan jatuh ke onEditFailed (aman).
+                scope.launch {
+                    val source = Uri.parse(entry.sourceUri)
+                    val stillPlayable = withContext(Dispatchers.IO) { isVideoPlayable(context, source) }
+                    if (stillPlayable) onEditAgain(entry, ReeditAction.RESIZE_SAME, source) else onEditFailed()
+                }
+            } else {
+                reeditEntry = entry
+            }
+        },
+        onShare = {
+            val publicUri = entry.publicUri
+            if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
+                if (publicUri != null) {
+                    shareGifUri(context, Uri.parse(publicUri))
+                } else {
+                    shareGifFile(context, File(entry.outputFilePath))
+                }
+            } else if (publicUri != null) {
+                shareVideoUri(context, Uri.parse(publicUri))
+            } else {
+                shareVideo(context, File(entry.outputFilePath))
+            }
+        },
+        onOpenInGallery = entry.publicUri?.let { uriString ->
+            {
+                if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
+                    openGifInGallery(context, Uri.parse(uriString))
+                } else {
+                    openInGallery(context, Uri.parse(uriString))
+                }
+            }
+        },
+        onCopyName = { copyHistoryName(context, entry) },
+        onDelete = { pendingDeleteEntry = entry }
+    )
+
     // Batch 102: state daftar diangkat supaya seretan di header ikut menggulir daftar (LazyListState memakai konvensi tanda yg sama
     // dgn ScrollState -> `reverseDirection = true`); padding 16dp pindah ke `contentPadding` (dulu di luar -> pita mati di tepi).
     val studioListState = rememberLazyListState()
@@ -5227,44 +5270,8 @@ private fun StudioScreen(
                         toggleSelected(entry.id)
                     },
                     onToggleSelect = { toggleSelected(entry.id) },
-                    onShowDetail = { detailEntry = entry },
-                    onEditAgain = {
-                        if (entry.kind == "GIF_COMPRESS") {
-                            // Jalur lama (Batch 57: "Kompres GIF" dihapus): sumbernya berkas GIF, bukan video -> pemeriksaan gagal dan jatuh ke onEditFailed (aman).
-                            scope.launch {
-                                val source = Uri.parse(entry.sourceUri)
-                                val stillPlayable = withContext(Dispatchers.IO) { isVideoPlayable(context, source) }
-                                if (stillPlayable) onEditAgain(entry, ReeditAction.RESIZE_SAME, source) else onEditFailed()
-                            }
-                        } else {
-                            reeditEntry = entry
-                        }
-                    },
-                    onShare = {
-                        val publicUri = entry.publicUri
-                        if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
-                            if (publicUri != null) {
-                                shareGifUri(context, Uri.parse(publicUri))
-                            } else {
-                                shareGifFile(context, File(entry.outputFilePath))
-                            }
-                        } else if (publicUri != null) {
-                            shareVideoUri(context, Uri.parse(publicUri))
-                        } else {
-                            shareVideo(context, File(entry.outputFilePath))
-                        }
-                    },
-                    onOpenInGallery = entry.publicUri?.let { uriString ->
-                        {
-                            if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") {
-                                openGifInGallery(context, Uri.parse(uriString))
-                            } else {
-                                openInGallery(context, Uri.parse(uriString))
-                            }
-                        }
-                    },
-                    onCopyName = { copyHistoryName(context, entry) },
-                    onDelete = { pendingDeleteEntry = entry }
+                    onOpen = { viewerId = entry.id },
+                    actions = actionsFor(entry)
                 )
             }
             val headerText = "${entries.size} HASIL TERSIMPAN"
@@ -5273,11 +5280,13 @@ private fun StudioScreen(
                     columns = GridCells.Adaptive(HISTORY_TILE_MIN_DP.dp),
                     state = studioGridState,
                     modifier = Modifier.padding(padding).fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { SectionRule(headerText) }
+                    item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                        Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { SectionRule(headerText) }
+                    }
                     gridItems(entries, key = { it.id }, contentType = { "tile" }) { entryItem(it) }
                 }
             } else {
@@ -5293,6 +5302,15 @@ private fun StudioScreen(
                 }
             }
         }
+    }
+    viewerId?.let { id ->
+        HistoryViewer(
+            entries = entries,
+            startId = id,
+            thumbnailFor = { historyThumbCache.get(it) },
+            actionsFor = ::actionsFor,
+            onDismiss = { viewerId = null }
+        )
     }
 }
 
@@ -5447,97 +5465,58 @@ private fun HistoryAction(
     }
 }
 
-@Composable
-private fun HistoryMenuItem(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
-    val color = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint
-    DropdownMenuItem(
-        modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
-        text = { Text(label, color = color) },
-        leadingIcon = { Icon(icon, contentDescription = null, tint = color) },
-        onClick = onClick
-    )
-}
-
-/**
- * Ubin Riwayat mode grid seragam: thumbnail persegi + tepat dua baris teks (dikecilkan sampai muat), sehingga semua ubin sama
- * tinggi. Semua aksi kartu daftar tersedia lewat tombol menu; tekan-lama tetap masuk mode pilih.
- */
+/** Ubin grid seragam: thumbnail persegi polos dengan lencana kecil (GIF / durasi). Ketuk = pratinjau, tekan-lama = mode pilih. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryGridTile(
     entry: VideoHistoryEntry,
     thumb: Bitmap?,
-    labels: HistoryLabels,
+    description: String,
     selectionMode: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
-    onLongPress: () -> Unit,
-    menu: @Composable (dismiss: () -> Unit) -> Unit
+    onLongPress: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    var menuOpen by remember { mutableStateOf(false) }
     val scrim = Color.Black.copy(alpha = 0.55f)
-    GpuCachedLayer(margin = depthCardLayerMargin(), modifier = Modifier.fillMaxWidth()) {
-        DepthCard(
-            inset = isSelected,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClickLabel = "Pilih beberapa", onLongClick = onLongPress)
-        ) {
-            Column(modifier = Modifier.padding(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (thumb != null) {
-                        Image(
-                            bitmap = remember(thumb) { thumb.asImageBitmap() },
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            if (entry.kind == "GIF" || entry.kind == "GIF_COMPRESS") Icons.Filled.Gif else Icons.Filled.Movie,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (selectionMode) {
-                        Icon(
-                            if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                            contentDescription = if (isSelected) "Terpilih" else "Belum dipilih",
-                            tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
-                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(scrim, CircleShape).size(28.dp)
-                        )
-                    } else {
-                        Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                            ReliefIconButton(
-                                onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); menuOpen = true },
-                                modifier = Modifier.size(48.dp).padding(6.dp).background(scrim, CircleShape)
-                            ) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Lainnya", tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                menu { menuOpen = false }
-                            }
-                        }
-                    }
-                }
-                FitText(
-                    labels.title,
-                    modifier = Modifier.padding(top = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                FitText(labels.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .combinedClickable(
+                onClickLabel = if (selectionMode) "Pilih" else "Buka pratinjau",
+                onClick = onClick,
+                onLongClickLabel = "Pilih beberapa",
+                onLongClick = onLongPress
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        if (thumb != null) {
+            Image(
+                bitmap = remember(thumb) { thumb.asImageBitmap() },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(Icons.Filled.Movie, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            if (entry.kind.startsWith("GIF")) "GIF" else formatSeconds(entry.trimEndMs - entry.trimStartMs),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                .background(scrim, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
+        )
+        if (selectionMode) {
+            if (isSelected) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)))
+            Icon(
+                if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                contentDescription = if (isSelected) "Terpilih" else "Belum dipilih",
+                tint = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(scrim, CircleShape).size(24.dp)
+            )
         }
     }
 }
@@ -5551,12 +5530,8 @@ private fun StudioEntryCard(
     isSelected: Boolean,
     onLongPress: () -> Unit,
     onToggleSelect: () -> Unit,
-    onShowDetail: () -> Unit,
-    onEditAgain: () -> Unit,
-    onShare: () -> Unit,
-    onOpenInGallery: (() -> Unit)?,
-    onCopyName: () -> Unit,
-    onDelete: () -> Unit
+    onOpen: () -> Unit,
+    actions: HistoryEntryActions
 ) {
     val haptic = LocalHapticFeedback.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -5579,19 +5554,11 @@ private fun StudioEntryCard(
         HistoryGridTile(
             entry = entry,
             thumb = thumb,
-            labels = labels,
+            description = "${labels.title}, ${labels.subtitle}",
             selectionMode = selectionMode,
             isSelected = isSelected,
-            onClick = { if (selectionMode) onToggleSelect() else onShowDetail() },
-            onLongPress = onLongPress,
-            menu = { dismiss ->
-                if (onOpenInGallery != null) HistoryMenuItem(Icons.Filled.PlayArrow, "Buka") { dismiss(); onOpenInGallery() }
-                HistoryMenuItem(Icons.Filled.Share, "Bagikan") { dismiss(); onShare() }
-                HistoryMenuItem(Icons.Filled.Edit, "Edit ulang") { dismiss(); onEditAgain() }
-                HistoryMenuItem(Icons.Filled.Info, "Detail") { dismiss(); onShowDetail() }
-                HistoryMenuItem(Icons.Filled.ContentCopy, "Salin nama berkas") { dismiss(); onCopyName() }
-                HistoryMenuItem(Icons.Filled.Delete, "Hapus", MaterialTheme.colorScheme.error) { dismiss(); onDelete() }
-            }
+            onClick = { if (selectionMode) onToggleSelect() else onOpen() },
+            onLongPress = onLongPress
         )
         return
     }
@@ -5606,7 +5573,7 @@ private fun StudioEntryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClick = { if (selectionMode) onToggleSelect() else onShowDetail() },
+                    onClick = { if (selectionMode) onToggleSelect() else onOpen() },
                     // Batch 74 (Prioritas 7): aksi tekan-lama (masuk mode pilih) kini terdengar di TalkBack.
                     onLongClickLabel = "Pilih beberapa",
                     onLongClick = onLongPress
@@ -5679,22 +5646,22 @@ private fun StudioEntryCard(
                     HistoryAction(
                         icon = Icons.Filled.PlayArrow,
                         label = "Buka",
-                        enabled = !selectionMode && onOpenInGallery != null,
-                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenInGallery?.invoke() },
+                        enabled = !selectionMode,
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpen() },
                         modifier = Modifier.weight(1f)
                     )
                     HistoryAction(
                         icon = Icons.Filled.Share,
                         label = "Bagikan",
                         enabled = !selectionMode,
-                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onShare() },
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); actions.onShare() },
                         modifier = Modifier.weight(1f)
                     )
                     HistoryAction(
                         icon = Icons.Filled.Edit,
                         label = "Edit ulang",
                         enabled = !selectionMode,
-                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onEditAgain() },
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); actions.onEditAgain() },
                         modifier = Modifier.weight(1f)
                     )
                     Box(modifier = Modifier.weight(1f)) {
@@ -5710,19 +5677,19 @@ private fun StudioEntryCard(
                                 modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
                                 text = { Text("Detail") },
                                 leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                                onClick = { menuOpen = false; onShowDetail() }
+                                onClick = { menuOpen = false; actions.onShowDetail() }
                             )
                             DropdownMenuItem(
                                 modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
                                 text = { Text("Salin nama berkas") },
                                 leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                                onClick = { menuOpen = false; onCopyName() }
+                                onClick = { menuOpen = false; actions.onCopyName() }
                             )
                             DropdownMenuItem(
                                 modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
                                 text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = { menuOpen = false; onDelete() }
+                                onClick = { menuOpen = false; actions.onDelete() }
                             )
                         }
                     }

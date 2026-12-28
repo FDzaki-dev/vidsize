@@ -348,7 +348,7 @@ private fun PermissionRequestPanel(onGrant: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = onGrant) { Text("Izinkan akses") }
+        PickerButton(onClick = onGrant) { Text("Izinkan akses") }
     }
 }
 
@@ -455,27 +455,32 @@ internal fun VideoPickerScreen(
             TopAppBar(
                 title = { PickerFitTitle(openFolder?.bucketName ?: "Pilih Video") },
                 navigationIcon = {
-                    IconButton(onClick = { if (openFolder != null) openFolder = null else onCancel() }) {
+                    PickerButton(onClick = { if (openFolder != null) openFolder = null else onCancel() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { scope.launch { reload() } }) {
+                    PickerButton(onClick = { scope.launch { reload() } }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
                     }
                     Box {
-                        IconButton(onClick = { showSortMenu = true }) {
+                        PickerButton(onClick = { showSortMenu = true }) {
                             Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Urutkan")
                         }
                         DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                             PickerSort.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = { sort = option; showSortMenu = false },
-                                    leadingIcon = {
-                                        if (sort == option) Icon(Icons.Filled.Check, contentDescription = null)
-                                    }
-                                )
+                                // Baris sendiri (bukan DropdownMenuItem): tekan = relief lewat `LocalIndication`.
+                                androidx.compose.foundation.layout.Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { sort = option; showSortMenu = false }
+                                        .defaultMinSize(minWidth = 180.dp, minHeight = 48.dp)
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(option.label, modifier = Modifier.weight(1f, fill = false))
+                                    if (sort == option) Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.padding(start = 12.dp))
+                                }
                             }
                         }
                     }
@@ -483,7 +488,7 @@ internal fun VideoPickerScreen(
                     // the back arrow so "I picked the wrong video / opened
                     // this by accident" always has one unambiguous, clearly
                     // labeled way out regardless of whether a folder is open.
-                    TextButton(onClick = onCancel) { Text("Batal") }
+                    PickerButton(onClick = onCancel) { Text("Batal") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
@@ -543,5 +548,22 @@ internal fun VideoPickerScreen(
                 }
             }
         }
+    }
+}
+
+/** Batch 154: tombol tanpa riak Material; tekan = relief lewat `LocalIndication` dari tema. */
+@Composable
+private fun PickerButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.primary
+        ) { content() }
     }
 }

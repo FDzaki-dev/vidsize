@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 153**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 154**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 153]
+## [RESUME POINT — Batch 154]
+BUG thumbnail GIF hitam + FEAT riak bawaan diganti mesin relief (user 28 Des 2026) -> SELESAI di ZIP v154, NOT VERIFIED (banyak API baru: cek CI dulu) -> NEXT: push; laporan CI; di HP tekan semua jenis tombol/menu/dialog + buka Riwayat (entri hitam harus terisi). User melewati Ekspor Batch (jarang dipakai). GOTCHA: jangan pakai Button/TextButton/IconButton Material (tanpa umpan balik); pakai `Relief*` (Depth.kt).
+
+## Sebelumnya (Batch 153)
 UI T5 (user: "Next"): miniatur panel Tema meniru Beranda baru -> SELESAI di ZIP v153, NOT VERIFIED. Tahap UI premium T1-T5 rampung di kode. NEXT: push; cek laporan CI (v150-v153 belum ada bukti dari HP); di HP cek Tema (semua tema), Kompres, Batch. GOTCHA: miniatur = salinan sederhana Beranda; ubah Beranda -> samakan `ThemePreview`.
 
 ## Sebelumnya (Batch 152)

@@ -1,5 +1,6 @@
 package com.example.videoresizer
 
+import com.example.videoresizer.ui.theme.ReliefIconButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import com.example.videoresizer.ui.theme.drawHistorySignature
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -89,7 +89,7 @@ fun ThemeScreen(options: List<ThemeOption>, selectedKey: String, onSelect: (Stri
             TopAppBar(
                 title = { FitText("Tema", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    IconButton(onClick = {
+                    ReliefIconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onBack()
                     }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali") }

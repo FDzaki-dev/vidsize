@@ -1,5 +1,8 @@
 package com.example.videoresizer.ui.theme
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.foundation.LocalIndication
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -265,6 +268,7 @@ enum class AppThemeStyle { LIGHT, DARK, MIDNIGHT_NEON, WARM_PAPER, MIDNIGHT_BLUE
  * (see MainActivity's theme toggle) can force dark/light/a custom style
  * regardless of it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoResizerTheme(
     style: AppThemeStyle = if (isSystemInDarkTheme()) AppThemeStyle.MIDNIGHT_BLUE_GLASS else AppThemeStyle.LIGHT,
@@ -344,7 +348,10 @@ fun VideoResizerTheme(
         CompositionLocalProvider(
             LocalIsGlassTheme provides (style == AppThemeStyle.MIDNIGHT_BLUE_GLASS),
             LocalThemeStyle provides style,
-            LocalDepthSpec provides depthSpecFor(style)
+            LocalDepthSpec provides depthSpecFor(style),
+            // Batch 154: tanpa riak bawaan di seluruh aplikasi; tekan = relief (lihat ReliefIndication).
+            LocalRippleConfiguration provides null,
+            LocalIndication provides ReliefIndication
         ) {
             content()
         }

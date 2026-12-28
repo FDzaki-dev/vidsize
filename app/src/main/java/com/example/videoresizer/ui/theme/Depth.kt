@@ -1,12 +1,18 @@
 package com.example.videoresizer.ui.theme
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.foundation.IndicationNodeFactory
 import android.graphics.BlurMaskFilter
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -1053,7 +1059,7 @@ fun DepthChip(
             .selectable(
                 selected = selected,
                 interactionSource = source,
-                indication = LocalIndication.current,
+                indication = null,
                 enabled = enabled,
                 role = Role.Checkbox,
                 onClick = onClick
@@ -1091,7 +1097,7 @@ fun DepthIconButton(
             .depthPressInput(press)
             .depthRaised(spec, CircleShape, DepthSize.SMALL, pressed = { press.value }, prewarmPress = true)
             .clip(themedShape(CircleShape))
-            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content() }
@@ -1302,5 +1308,157 @@ fun DepthSlider(
         ) {
             Box(modifier = Modifier.size(8.dp).background(accent, CircleShape))
         }
+    }
+}
+
+/*
+ * Batch 154: MESIN RELIEF menggantikan riak bawaan. `ReliefIndication` melayani semua `clickable`/`selectable`/`toggleable`;
+ * tombol Material diganti pasangan `Relief*` di bawah (riaknya dimatikan di tema, jadi tak boleh dipakai langsung).
+ */
+object ReliefIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = ReliefNode(interactionSource)
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = -1
+}
+
+/** Ditekan = cekung: digelapkan, bayangan dalam di tepi atas, kilau rambut di tepi bawah. */
+private class ReliefNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private val press = Animatable(0f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            source.interactions.collectLatest { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> press.snapTo(1f)
+                    is PressInteraction.Release, is PressInteraction.Cancel -> press.animateTo(0f, tween(PRESS_RELEASE_MS))
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val p = press.value
+        if (p <= 0f) return
+        val lip = 6.dp.toPx()
+        val line = 1.5.dp.toPx()
+        drawRect(Color.Black, alpha = 0.18f * p)
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.40f * p), Color.Transparent), startY = 0f, endY = lip),
+            size = Size(size.width, lip)
+        )
+        drawRect(Color.White.copy(alpha = 0.12f * p), topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+    }
+}
+
+/** Tekan cekung utk komponen yang tak memberi `interactionSource` (mis. item menu): membaca sentuhan langsung. */
+@Composable
+fun Modifier.reliefPress(shape: Shape): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val press = rememberDepthPress(source)
+    val spec = LocalDepthSpec.current
+    return this.depthPressInput(press).depthPressOverlay(spec, shape, DepthSize.SMALL) { press.value }
+}
+
+private enum class ReliefKind { FILLED, OUTLINED, TEXT }
+
+@Composable
+private fun ReliefButtonBase(
+    kind: ReliefKind,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    shape: Shape,
+    contentPadding: PaddingValues,
+    content: @Composable RowScope.() -> Unit
+) {
+    val spec = LocalDepthSpec.current
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val press = rememberDepthPress(source)
+    val contentColor = when {
+        !enabled -> colors.onSurface.copy(alpha = 0.38f)
+        kind == ReliefKind.FILLED -> colors.onPrimary
+        else -> colors.primary
+    }
+    val body = when {
+        kind == ReliefKind.TEXT -> Color.Transparent
+        !enabled -> colors.onSurface.copy(alpha = 0.12f)
+        kind == ReliefKind.FILLED -> colors.primary
+        else -> Color.Transparent
+    }
+    val raised = if (kind == ReliefKind.TEXT || !enabled) {
+        Modifier
+    } else {
+        Modifier.depthRaised(spec, shape, DepthSize.SMALL, pressed = { press.value }, prewarmPress = true)
+    }
+    Row(
+        modifier = modifier
+            .then(if (enabled) Modifier.depthPressInput(press) else Modifier)
+            .then(raised)
+            .depthPressOverlay(spec, shape, DepthSize.SMALL) { press.value }
+            .clip(themedShape(shape))
+            .background(body)
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+            .padding(contentPadding),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() }
+        }
+    }
+}
+
+@Composable
+fun ReliefButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(14.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) = ReliefButtonBase(ReliefKind.FILLED, onClick, modifier, enabled, shape, contentPadding, content)
+
+@Composable
+fun ReliefOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(14.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) = ReliefButtonBase(ReliefKind.OUTLINED, onClick, modifier, enabled, shape, contentPadding, content)
+
+@Composable
+fun ReliefTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    content: @Composable RowScope.() -> Unit
+) = ReliefButtonBase(ReliefKind.TEXT, onClick, modifier, enabled, shape, contentPadding, content)
+
+/** Tombol ikon datar; ditekan = cekung. */
+@Composable
+fun ReliefIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) {
+    val spec = LocalDepthSpec.current
+    val source = remember { MutableInteractionSource() }
+    val press = rememberDepthPress(source)
+    val inherited = LocalContentColor.current
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .then(if (enabled) Modifier.depthPressInput(press) else Modifier)
+            .depthPressOverlay(spec, CircleShape, DepthSize.SMALL) { press.value }
+            .clip(themedShape(CircleShape))
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        CompositionLocalProvider(LocalContentColor provides if (enabled) inherited else inherited.copy(alpha = 0.38f)) { content() }
     }
 }

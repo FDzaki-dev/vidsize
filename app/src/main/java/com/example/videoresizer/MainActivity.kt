@@ -1,5 +1,10 @@
 package com.example.videoresizer
 
+import com.example.videoresizer.ui.theme.reliefPress
+import com.example.videoresizer.ui.theme.ReliefTextButton
+import com.example.videoresizer.ui.theme.ReliefOutlinedButton
+import com.example.videoresizer.ui.theme.ReliefIconButton
+import com.example.videoresizer.ui.theme.ReliefButton
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -1426,29 +1431,29 @@ private fun UpdateDialog(
         },
         confirmButton = {
             when (state) {
-                is UpdateUi.Available -> TextButton(onClick = { onDownload(state.info) }) { Text("Unduh & Pasang") }
-                is UpdateUi.Downloading -> TextButton(onClick = {
+                is UpdateUi.Available -> ReliefTextButton(onClick = { onDownload(state.info) }) { Text("Unduh & Pasang") }
+                is UpdateUi.Downloading -> ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onHide()
                 }) { Text("Sembunyikan") }
-                is UpdateUi.Ready -> TextButton(onClick = { onInstall(state.info, state.apk) }) { Text("Pasang sekarang") }
+                is UpdateUi.Ready -> ReliefTextButton(onClick = { onInstall(state.info, state.apk) }) { Text("Pasang sekarang") }
                 is UpdateUi.Failed -> {
                     val retryInfo = state.info
-                    TextButton(onClick = { if (retryInfo != null) onDownload(retryInfo) else onRetryCheck() }) { Text("Coba lagi") }
+                    ReliefTextButton(onClick = { if (retryInfo != null) onDownload(retryInfo) else onRetryCheck() }) { Text("Coba lagi") }
                 }
                 else -> Unit
             }
         },
         dismissButton = {
             when (state) {
-                is UpdateUi.Downloading -> TextButton(onClick = onCancelDownload) {
+                is UpdateUi.Downloading -> ReliefTextButton(onClick = onCancelDownload) {
                     Text("Batalkan unduhan", color = MaterialTheme.colorScheme.error)
                 }
-                is UpdateUi.Available, is UpdateUi.Ready -> TextButton(onClick = {
+                is UpdateUi.Available, is UpdateUi.Ready -> ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onHide()
                 }) { Text("Nanti") }
-                is UpdateUi.Failed -> TextButton(onClick = {
+                is UpdateUi.Failed -> ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onHide()
                 }) { Text("Tutup") }
@@ -1940,14 +1945,14 @@ private fun ResizerScreen(
             title = { Text("Batalkan proses?") },
             text = { Text("Video sedang diproses. Keluar sekarang akan menghentikan dan membatalkan proses ini.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     showExitWhileProcessingConfirm = false
                     cancelResize()
                 }) { Text("Batalkan proses", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
             }
         )
     }
@@ -2029,14 +2034,14 @@ private fun ResizerScreen(
             title = { Text("Ganti video?") },
             text = { Text("Memilih video lain akan mereset area potong (trim) dan pengaturan resolusi custom yang sudah kamu atur untuk video ini.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     showChangeVideoConfirm = false
                     showVideoPicker = true
                 }) { Text("Ganti video") }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showChangeVideoConfirm = false }) { Text("Batal") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showChangeVideoConfirm = false }) { Text("Batal") }
             }
         )
     }
@@ -2140,7 +2145,7 @@ private fun ResizerScreen(
                                         maxLines = 2,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelResize() }) {
+                                    ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelResize() }) {
                                         Text("Batalkan", maxLines = 1, softWrap = false)
                                     }
                                 }
@@ -2399,12 +2404,12 @@ private fun ResizerScreen(
                                     // user's default Gallery/video app when we
                                     // successfully published to MediaStore.
                                     galleryUri?.let { uri ->
-                                        TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, uri) }) {
+                                        ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, uri) }) {
                                             Text("Buka di Galeri")
                                         }
                                     }
                                     outputFile?.let { file ->
-                                        TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, file) }) {
+                                        ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, file) }) {
                                             Text("Bagikan")
                                         }
                                     }
@@ -2627,11 +2632,11 @@ private fun ResizerScreen(
                                         Text("Watermark / logo", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                                     }
                                     if (watermarkUri == null) {
-                                        TextButton(onClick = {
+                                        ReliefTextButton(onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pickWatermarkLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                         }) { Text("Pilih gambar") }
                                     } else {
-                                        TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); watermarkUri = null }) {
+                                        ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); watermarkUri = null }) {
                                             Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("Hapus")
@@ -3159,7 +3164,7 @@ private fun BatchScreen(onBack: () -> Unit) {
             title = { Text("Batalkan proses?") },
             text = { Text("Batch sedang diproses. Keluar sekarang akan menghentikan dan membatalkan seluruh antrean ini.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     showExitWhileProcessingConfirm = false
                     cancelBatch()
@@ -3167,7 +3172,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                 }) { Text("Batalkan proses", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
             }
         )
     }
@@ -3202,7 +3207,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                                 "Memproses video ${(currentIndex + 1).coerceAtLeast(1)} dari ${items.size}…",
                                 color = MaterialTheme.colorScheme.onBackground
                             )
-                            OutlinedButton(
+                            ReliefOutlinedButton(
                                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); cancelBatch() },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -3210,7 +3215,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                             }
                         }
                     } else {
-                        Button(
+                        ReliefButton(
                             onClick = { startBatch() },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                             shape = RoundedCornerShape(14.dp)
@@ -3239,7 +3244,7 @@ private fun BatchScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            OutlinedButton(
+            ReliefOutlinedButton(
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pickVideosLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                 enabled = !isProcessing,
                 modifier = Modifier.fillMaxWidth()
@@ -3515,11 +3520,11 @@ private fun BatchScreen(onBack: () -> Unit) {
                     ) {
                         Text("Watermark / logo", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                         if (watermarkUri == null) {
-                            TextButton(onClick = {
+                            ReliefTextButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pickWatermarkLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }) { Text("Pilih gambar") }
                         } else {
-                            TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); watermarkUri = null }) { Text("Hapus") }
+                            ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); watermarkUri = null }) { Text("Hapus") }
                         }
                     }
                     if (watermarkUri != null) {
@@ -3798,7 +3803,7 @@ private fun VideoEditorPreview(
                         exit = fadeOut(),
                         modifier = Modifier.align(Alignment.TopEnd)
                     ) {
-                        IconButton(
+                        ReliefIconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 isFullscreen = true
@@ -3825,7 +3830,7 @@ private fun VideoEditorPreview(
                         enter = fadeIn(),
                         exit = fadeOut()
                     ) {
-                        IconButton(
+                        ReliefIconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 togglePlay()
@@ -4046,7 +4051,7 @@ private fun VideoEditorPreview(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPickDifferent() }) {
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onPickDifferent() }) {
                     Text("Ganti video", maxLines = 1, softWrap = false)
                 }
             }
@@ -4153,7 +4158,7 @@ private fun VideoFullscreenDialog(
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).safeDrawingPadding()) {
-                    IconButton(
+                    ReliefIconButton(
                         onClick = onDismiss,
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -4163,7 +4168,7 @@ private fun VideoFullscreenDialog(
                     ) {
                         Icon(Icons.Filled.FullscreenExit, contentDescription = "Keluar layar penuh", tint = Color.White)
                     }
-                    IconButton(
+                    ReliefIconButton(
                         onClick = onTogglePlay,
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -4456,7 +4461,7 @@ private fun CustomResolutionDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ReliefTextButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val w = widthValue
@@ -4467,7 +4472,7 @@ private fun CustomResolutionDialog(
             ) { Text("Simpan") }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
+            ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
         }
     )
 }
@@ -4527,13 +4532,13 @@ private fun CustomBitrateDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ReliefTextButton(
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); kbpsValue?.let { if (isValid) onSave(it) } },
                 enabled = isValid
             ) { Text("Simpan") }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
+            ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
         }
     )
 }
@@ -4622,13 +4627,13 @@ private fun TargetSizeDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ReliefTextButton(
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); computedKbps?.let(onSave) },
                 enabled = computedKbps != null
             ) { Text("Simpan") }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
+            ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
         }
     )
 }
@@ -4687,13 +4692,13 @@ private fun BatchTargetSizeDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            ReliefTextButton(
                 onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); sizeValue?.let(onSave) },
                 enabled = isValid
             ) { Text("Simpan") }
         },
         dismissButton = {
-            TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
+            ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onDismiss() }) { Text("Batal") }
         }
     )
 }
@@ -5002,7 +5007,7 @@ private fun StudioScreen(
             title = { Text("Hapus video ini?") },
             text = { Text("Video dan file hasil resize akan dihapus permanen dan tidak bisa dikembalikan.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     pendingDeleteEntry = null
                     scope.launch {
@@ -5012,7 +5017,7 @@ private fun StudioScreen(
                 }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pendingDeleteEntry = null }) { Text("Batal") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pendingDeleteEntry = null }) { Text("Batal") }
             }
         )
     }
@@ -5027,7 +5032,7 @@ private fun StudioScreen(
             title = { Text("Hapus ${selectedIds.size} video ini?") },
             text = { Text("Video dan file hasil resize yang dipilih akan dihapus permanen dan tidak bisa dikembalikan.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val toDelete = entries.filter { it.id in selectedIds }
                     pendingBulkDelete = false
@@ -5041,7 +5046,7 @@ private fun StudioScreen(
                 }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pendingBulkDelete = false }) { Text("Batal") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pendingBulkDelete = false }) { Text("Batal") }
             }
         )
     }
@@ -5103,7 +5108,7 @@ private fun StudioScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
+                    ReliefIconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (selectionMode) exitSelection() else onBack()
                     }) {
@@ -5115,14 +5120,14 @@ private fun StudioScreen(
                 },
                 actions = {
                     if (selectionMode) {
-                        IconButton(onClick = {
+                        ReliefIconButton(onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             selectedIds = if (selectedIds.size == entries.size) emptySet() else entries.map { it.id }.toSet()
                         }) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = "Pilih semua")
                         }
                         // Batch 103: bagikan semua entri terpilih sekaligus (ACTION_SEND_MULTIPLE).
-                        IconButton(
+                        ReliefIconButton(
                             enabled = selectedIds.isNotEmpty(),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -5131,7 +5136,7 @@ private fun StudioScreen(
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = "Bagikan yang dipilih")
                         }
-                        IconButton(
+                        ReliefIconButton(
                             enabled = selectedIds.isNotEmpty(),
                             onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); pendingBulkDelete = true }
                         ) {
@@ -5525,16 +5530,19 @@ private fun StudioEntryCard(
                         )
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
+                                modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
                                 text = { Text("Detail") },
                                 leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
                                 onClick = { menuOpen = false; onShowDetail() }
                             )
                             DropdownMenuItem(
+                                modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
                                 text = { Text("Salin nama berkas") },
                                 leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                                 onClick = { menuOpen = false; onCopyName() }
                             )
                             DropdownMenuItem(
+                                modifier = Modifier.reliefPress(RoundedCornerShape(8.dp)),
                                 text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menuOpen = false; onDelete() }
@@ -5593,7 +5601,7 @@ private fun HistoryDetailDialog(entry: VideoHistoryEntry, onDismiss: () -> Unit)
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+        confirmButton = { ReliefTextButton(onClick = onDismiss) { Text("Tutup") } }
     )
 }
 
@@ -5813,7 +5821,11 @@ private fun decodeSampledBitmapFromFile(path: String, reqHeightPx: Int): Bitmap?
  * app sendiri sehingga terbaca tanpa izin tambahan; video & GIF). Null hanya bila keduanya tak ada (mis. dihapus dari Galeri).
  */
 private fun loadHistoryThumbnail(context: android.content.Context, entry: VideoHistoryEntry, reqPx: Int): Bitmap? {
-    decodeSampledBitmapFromFile(entry.thumbnailPath, reqPx)?.let { return it }
+    val saved = decodeSampledBitmapFromFile(entry.thumbnailPath, reqPx)
+    if (saved != null && !isNearlyBlack(saved)) return saved
+    // Batch 154: thumbnail tersimpan hitam (GIF/video berawalan gelap, termasuk entri lama) -> ambil bingkai tengah hasil.
+    visibleFrame(context, entry, reqPx)?.let { return it }
+    if (saved != null) return saved
     val publicUri = entry.publicUri?.let { Uri.parse(it) } ?: return null
     return CrashLogger.nonFatal<Bitmap?>(
         onFailure = { e ->
@@ -5837,6 +5849,58 @@ private fun ensureThumbDir(baseDir: File): File {
         android.util.Log.w(LOG_TAG, "ensureThumbDir: gagal membuat ${dir.absolutePath}")
     }
     return dir
+}
+
+/** Batch 154: bingkai tidak hitam dari HASIL ekspor (posisi 50%, 25%, 75%); null bila hasil tak terbaca atau memang gelap semua. */
+private fun visibleFrame(context: android.content.Context, entry: VideoHistoryEntry, reqPx: Int): Bitmap? =
+    CrashLogger.nonFatal<Bitmap?>(
+        onFailure = { e ->
+            android.util.Log.w(LOG_TAG, "visibleFrame", e)
+            null
+        }
+    ) {
+        val file = File(entry.outputFilePath)
+        val uri = if (file.exists()) Uri.fromFile(file) else entry.publicUri?.let { Uri.parse(it) }
+        when {
+            uri == null -> null
+            entry.kind == "GIF" -> visibleGifFrame(context, uri, reqPx)
+            else -> visibleVideoFrame(context, uri, reqPx)
+        }
+    }
+
+@Suppress("DEPRECATION") // Movie: satu-satunya API bawaan utk melompat ke bingkai GIF tertentu.
+private fun visibleGifFrame(context: android.content.Context, uri: Uri, reqPx: Int): Bitmap? {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val movie = android.graphics.Movie.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    if (movie.width() <= 0 || movie.height() <= 0) return null
+    val scale = (reqPx.toFloat() / movie.height()).coerceAtMost(1f)
+    val width = (movie.width() * scale).toInt().coerceAtLeast(1)
+    val height = (movie.height() * scale).toInt().coerceAtLeast(1)
+    for (fraction in floatArrayOf(0.5f, 0.25f, 0.75f)) {
+        val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(frame)
+        canvas.scale(scale, scale)
+        movie.setTime((movie.duration() * fraction).toInt())
+        movie.draw(canvas, 0f, 0f)
+        if (!isNearlyBlack(frame)) return frame
+    }
+    return null
+}
+
+private fun visibleVideoFrame(context: android.content.Context, uri: Uri, reqPx: Int): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        floatArrayOf(0.5f, 0.25f, 0.75f).asSequence()
+            .mapNotNull { fraction ->
+                val timeUs = (durationMs * 1000 * fraction).toLong()
+                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, reqPx, reqPx)
+            }
+            .firstOrNull { !isNearlyBlack(it) }
+    } finally {
+        retriever.release()
+    }
 }
 
 /** Batch 150: true bila bingkai nyaris hitam total (sampel kisi 8x8), mis. pembuka fade-in. */
@@ -6191,7 +6255,7 @@ private fun GifScreen(
             title = { Text("Batalkan proses?") },
             text = { Text("Proses GIF sedang berjalan. Keluar sekarang akan menghentikan dan membatalkan proses ini.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     showExitWhileProcessingConfirm = false
                     activeJob?.cancel()
@@ -6200,7 +6264,7 @@ private fun GifScreen(
                 }) { Text("Batalkan proses", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
             }
         )
     }
@@ -6288,12 +6352,12 @@ private fun GifScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.horizontalScroll(rememberScrollState())
                             ) {
-                                Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); shareGifFile(context, savedGifFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
+                                ReliefButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); shareGifFile(context, savedGifFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
                                 if (savedGalleryUri != null) {
-                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
+                                    ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
                                 }
                                 if (resultDetail != null) {
-                                    OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail", maxLines = 1, softWrap = false) }
+                                    ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail", maxLines = 1, softWrap = false) }
                                 }
                             }
                         }
@@ -6371,7 +6435,7 @@ private fun GifScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("$progress%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                                    TextButton(onClick = {
+                                    ReliefTextButton(onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         activeJob?.cancel()
                                         isProcessing = false
@@ -6522,10 +6586,10 @@ private fun GifScreen(
                             title = { Text("Perhatian") },
                             text = { Text("FPS tinggi menghasilkan GIF yang berat") },
                             confirmButton = {
-                                TextButton(onClick = { showHighFpsWarning = false; showSaveSheet = true }) { Text("Ok") }
+                                ReliefTextButton(onClick = { showHighFpsWarning = false; showSaveSheet = true }) { Text("Ok") }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showHighFpsWarning = false }) { Text("Batal") }
+                                ReliefTextButton(onClick = { showHighFpsWarning = false }) { Text("Batal") }
                             }
                         )
                     }
@@ -6683,12 +6747,12 @@ private fun GifScreen(
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    OutlinedButton(
+                                    ReliefOutlinedButton(
                                         onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showSaveSheet = false },
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) { Text("Batal", fontWeight = FontWeight.Bold) }
                                     // Batch 118: "Oke" = aksi utama (terisi), "Batal" tetap outline: hierarki tombol jelas.
-                                    Button(
+                                    ReliefButton(
                                         onClick = { showSaveSheet = false; startExport() },
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) { Text("Oke", fontWeight = FontWeight.Bold) }
@@ -6721,7 +6785,7 @@ private fun GifScreen(
                     Text("Jumlah bingkai: ${detail.frames}")
                 }
             },
-            confirmButton = { TextButton(onClick = { showResultDetail = false }) { Text("Tutup") } }
+            confirmButton = { ReliefTextButton(onClick = { showResultDetail = false }) { Text("Tutup") } }
         )
     }
     if (showVideoPicker) {
@@ -6964,7 +7028,7 @@ private fun CompressorScreen(
             title = { Text("Batalkan proses?") },
             text = { Text("Video sedang dikompres. Keluar sekarang akan menghentikan dan membatalkan proses ini.") },
             confirmButton = {
-                TextButton(onClick = {
+                ReliefTextButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     showExitWhileProcessingConfirm = false
                     cancelCompress()
@@ -6972,7 +7036,7 @@ private fun CompressorScreen(
                 }) { Text("Batalkan proses", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExitWhileProcessingConfirm = false }) { Text("Tetap di sini") }
             }
         )
     }
@@ -7019,16 +7083,16 @@ private fun CompressorScreen(
                                         maxLines = 2,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    OutlinedButton(onClick = {
+                                    ReliefOutlinedButton(onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         cancelCompress()
                                     }) { Text("Batalkan", maxLines = 1, softWrap = false) }
                                 }
                             }
                         } else {
-                            Button(
+                            ReliefButton(
                                 onClick = {
-                                    val uri = selectedUri ?: return@Button
+                                    val uri = selectedUri ?: return@ReliefButton
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     isProcessing = true
                                     progress = 0
@@ -7215,9 +7279,9 @@ private fun CompressorScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
-                            Button(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, savedFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
+                            ReliefButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, savedFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
                             if (savedGalleryUri != null) {
-                                OutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
+                                ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
                             }
                         }
                     }

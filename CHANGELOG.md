@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 154: mesin relief menggantikan riak; thumbnail hitam
+
+- Riak bawaan dimatikan; semua tombol, menu, dan area ketuk kini cekung saat ditekan.
+- Riwayat: thumbnail hitam diganti bingkai tengah hasil (entri lama ikut).
+- NOT VERIFIED di CI/HP.
+
 ## Batch 153: refactor UI premium tahap 5 (panel Tema)
 
 - Miniatur tiap tema kini meniru Beranda baru (bingkai rasio, kepala seksi, motif kartu).
@@ -87,10 +93,3 @@
 - `ThemeScreen.kt` (baru) menggantikan menu dropdown tema: kisi kartu pratinjau per tema.
 - 3 temuan SpotBugs `SilentInstaller.kt` direfaktor (executor + `AtomicBoolean`), tanpa filter.
 - 5 berkas kode (+1 tes arsitektur): layar baru menyentuh tema dan navigasi. NOT VERIFIED di CI/HP.
-
-## Batch 139: update otomatis + pemasangan senyap
-
-- Saat app dibuka: cek rilis dan unduh otomatis.
-- `SilentInstaller.kt` (baru): `PackageInstaller` tanpa dialog; dipasang saat app ditinggalkan dari Beranda, atau lewat tombol. Ditunda selama ekspor.
-- Cadangan: pemasang sistem lama bila sesi senyap gagal.
-- 5 berkas kode (+1 tes arsitektur): perubahan kontrak (izin + receiver baru). NOT VERIFIED di CI/HP.

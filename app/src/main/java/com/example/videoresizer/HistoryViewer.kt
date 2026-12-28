@@ -103,6 +103,8 @@ private const val SKIP_MS = 5000L
 private const val MIN_BRIGHTNESS = 0.02f
 private const val SWIPE_SPAN = 0.55f
 private const val LEVEL_LINGER_MS = 800L
+/** Latar bundar tombol putar/jeda dan lompat: nyaris transparan agar pratinjau tetap terlihat. */
+private const val PLAYBACK_SCRIM_ALPHA = 0.12f
 private const val NOTICE_LINGER_MS = 600L
 private const val NOTICE_FADE_IN_MS = 120
 private const val NOTICE_FADE_OUT_MS = 220
@@ -578,6 +580,7 @@ private fun BarButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     alpha: Float = 1f,
+    shadow: Boolean = false,
     onClick: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -589,7 +592,17 @@ private fun BarButton(
         modifier = modifier.size(48.dp),
         enabled = enabled
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) alpha else 0.25f))
+        val tint = Color.White.copy(alpha = if (enabled) alpha else 0.25f)
+        if (shadow) ShadowedIcon(icon, label, tint) else Icon(icon, contentDescription = label, tint = tint)
+    }
+}
+
+/** Ikon dengan bayangan tipis (salinan gelap bergeser, tanpa blur) agar terbaca di video terang. */
+@Composable
+private fun ShadowedIcon(icon: ImageVector, description: String, tint: Color, modifier: Modifier = Modifier) {
+    Box {
+        Icon(icon, contentDescription = null, tint = Color.Black.copy(alpha = 0.45f), modifier = modifier.offset(x = 1.dp, y = 1.5.dp))
+        Icon(icon, contentDescription = description, tint = tint, modifier = modifier)
     }
 }
 
@@ -737,21 +750,25 @@ private fun VideoPage(uri: Uri, state: PageState) {
         )
         Chrome(visible = state.chrome, modifier = Modifier.padding(state.viewport)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BarButton(Icons.Filled.Replay5, "Mundur 5 detik", Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
+                BarButton(
+                    Icons.Filled.Replay5, "Mundur 5 detik", Modifier.background(Color.Black.copy(alpha = PLAYBACK_SCRIM_ALPHA), CircleShape), shadow = true
+                ) {
                     skip(-SKIP_MS)
                 }
                 IconButton(
                     onClick = { togglePlay() },
-                    modifier = Modifier.size(72.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                    modifier = Modifier.size(72.dp).background(Color.Black.copy(alpha = PLAYBACK_SCRIM_ALPHA), CircleShape)
                 ) {
-                    Icon(
-                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (playing) "Jeda" else "Putar",
+                    ShadowedIcon(
+                        icon = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        description = if (playing) "Jeda" else "Putar",
                         tint = Color.White,
                         modifier = Modifier.size(36.dp)
                     )
                 }
-                BarButton(Icons.Filled.Forward5, "Maju 5 detik", Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape)) {
+                BarButton(
+                    Icons.Filled.Forward5, "Maju 5 detik", Modifier.background(Color.Black.copy(alpha = PLAYBACK_SCRIM_ALPHA), CircleShape), shadow = true
+                ) {
                     skip(SKIP_MS)
                 }
             }

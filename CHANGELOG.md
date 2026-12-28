@@ -1,5 +1,15 @@
 # Changelog
 
+## Batch 172: bayangan tipis ikon putar
+
+- Ikon putar/jeda dan mundur/maju diberi bayangan tipis agar terbaca di video terang.
+- NOT VERIFIED di CI/HP.
+
+## Batch 171: latar tombol putar nyaris transparan
+
+- Latar bundar putar/jeda dan mundur/maju: alpha 0,45 -> 0,12.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 170: notifikasi lebih halus
 
 - Notifikasi lompat/pindah diperkecil, diredupkan, dan dipersingkat; panah bilah atas diredupkan.
@@ -76,15 +86,4 @@
 
 - Pegunungan + matahari terbit diganti lengkung planet, pita atmosfer, bintang senja, dan satelit kecil.
 - Temuan SpotBugs run #98 (`IM_BAD_CHECK_FOR_ODD`) hilang bersama kode pegunungan.
-- NOT VERIFIED di CI/HP.
-
-## Batch 157: latar Cosmic Dusk dirancang ulang
-
-- Latar baru: pita galaksi, rasi, bulan sabit, planet bercincin, matahari terbit, pegunungan berlapis.
-- Bayangan kartu tema ini diperlemah (garis potong di bawah judul).
-- NOT VERIFIED di CI/HP.
-
-## Batch 156: tema Cosmic Dusk
-
-- Cosmic Orange diganti Cosmic Dusk (palet, tipografi, radius, latar, kartu, hero, tombol utama bergradien); pilihan tersimpan tetap berlaku.
 - NOT VERIFIED di CI/HP.

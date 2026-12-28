@@ -1,11 +1,17 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 170**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 172**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 170]
+## [RESUME POINT — Batch 172]
+UI bayangan tipis pada ikon putar/lompat (user 29 Des 2026) -> ZIP v172, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek ikon di video berlatar putih. GOTCHA: `ShadowedIcon` = salinan bergeser, tanpa blur.
+
+## Sebelumnya (Batch 171)
+UI latar tombol putar/lompat dibuat nyaris transparan (user 29 Des 2026) -> ZIP v171, NOT VERIFIED -> NEXT: push; di HP cek keterbacaan ikon di video berlatar putih (bila kurang: naikkan `PLAYBACK_SCRIM_ALPHA`).
+
+## Sebelumnya (Batch 170)
 UI notifikasi penampil terlalu mencolok (user 29 Des 2026) -> ditala di ZIP v170, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek +5/-5 dtk dan pindah entri. GOTCHA: indikator kecerahan/volume TIDAK diubah (sudah disetujui user).
 
 ## Sebelumnya (Batch 169)

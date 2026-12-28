@@ -1,11 +1,18 @@
 package com.example.videoresizer
 
+import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
 import android.view.Window
 import android.view.WindowManager
 import android.widget.ImageView
@@ -19,6 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -64,6 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -80,10 +89,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private const val CONTROLS_TIMEOUT_MS = 3000L
 private const val POSITION_POLL_MS = 100L
 private const val SKIP_MS = 5000L
+private const val MIN_BRIGHTNESS = 0.02f
+private const val SYSTEM_BRIGHTNESS_MAX = 255f
+private val TIMELINE_HEIGHT = 48.dp
 
 /** Aksi satu entri Riwayat; satu sumber untuk kartu daftar, ubin grid, dan pratinjau layar penuh. */
 internal class HistoryEntryActions(
@@ -116,12 +129,18 @@ internal fun HistoryViewer(
     var chrome by remember { mutableStateOf(true) }
     var muted by remember { mutableStateOf(false) }
     var bottomBarPx by remember { mutableIntStateOf(0) }
+    var topBarPx by remember { mutableIntStateOf(0) }
+    var adjusting by remember { mutableStateOf(false) }
+    // Negatif = belum disentuh (ikut sistem). Berlaku hanya pada jendela penampil, jadi pulih sendiri saat ditutup.
+    var brightness by remember { mutableFloatStateOf(-1f) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ViewerWindow(barsVisible = chrome)
         val bottomBarHeight = with(LocalDensity.current) { bottomBarPx.toDp() }
+        val topBarHeight = with(LocalDensity.current) { topBarPx.toDp() }
+        val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             val index = pagerState.currentPage.coerceIn(0, entries.lastIndex)
             val current = entries[index]
@@ -132,18 +151,33 @@ internal fun HistoryViewer(
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 val entry = entries.getOrNull(page) ?: return@HorizontalPager
+                // Ruang bilah selalu dicadangkan (tampil atau tidak): pratinjau tak tertutup dan tak bergeser.
+                val viewport = PaddingValues(
+                    top = topBarHeight,
+                    bottom = bottomBarHeight + if (entry.kind.startsWith("GIF")) 0.dp else TIMELINE_HEIGHT
+                )
                 ViewerPage(
                     entry = entry,
                     thumbnail = thumbnailFor(entry.id),
                     active = page == pagerState.settledPage,
-                    state = PageState(chrome, muted, bottomBarHeight, { chrome = it }, { muted = it })
+                    state = PageState(chrome, muted, adjusting, bottomBarHeight, viewport, { chrome = it }, { muted = it })
                 )
             }
             Chrome(visible = chrome, modifier = Modifier.align(Alignment.TopCenter)) {
-                ViewerTopBar(current.createdAt, "${index + 1} / ${entries.size}", onDismiss)
+                ViewerTopBar(current.createdAt, "${index + 1} / ${entries.size}", Modifier.onSizeChanged { topBarPx = it.height }, onDismiss)
             }
             Chrome(visible = chrome, modifier = Modifier.align(Alignment.BottomCenter)) {
-                ViewerBottomBar(actionsFor(current), Modifier.onSizeChanged { bottomBarPx = it.height })
+                ViewerBottomBar(actionsFor(current), wide, Modifier.onSizeChanged { bottomBarPx = it.height }) { levelModifier ->
+                    LevelStrip(
+                        brightness = brightness,
+                        onBrightness = { brightness = it },
+                        showVolume = !current.kind.startsWith("GIF"),
+                        muted = muted,
+                        onUnmute = { muted = false },
+                        onAdjusting = { adjusting = it },
+                        modifier = levelModifier
+                    )
+                }
             }
         }
     }
@@ -153,7 +187,9 @@ internal fun HistoryViewer(
 private class PageState(
     val chrome: Boolean,
     val muted: Boolean,
+    val adjusting: Boolean,
     val bottomInset: Dp,
+    val viewport: PaddingValues,
     val onChrome: (Boolean) -> Unit,
     val onMuted: (Boolean) -> Unit
 )
@@ -203,7 +239,9 @@ internal fun Window.fillPhysicalScreen() {
     statusBarColor = android.graphics.Color.TRANSPARENT
     @Suppress("DEPRECATION")
     navigationBarColor = android.graphics.Color.TRANSPARENT
+    @Suppress("DEPRECATION")
     isStatusBarContrastEnforced = false
+    @Suppress("DEPRECATION")
     isNavigationBarContrastEnforced = false
 }
 
@@ -233,11 +271,11 @@ private val BottomScrim = Brush.verticalGradient(listOf(Color.Transparent, Color
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ViewerTopBar(createdAt: Long, counter: String, onBack: () -> Unit) {
+private fun ViewerTopBar(createdAt: Long, counter: String, modifier: Modifier, onBack: () -> Unit) {
     val day = remember(createdAt) { historyDayLabel(createdAt) }
     val time = remember(createdAt) { SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date(createdAt)) }
     Row(
-        Modifier.fillMaxWidth().background(TopScrim).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(SideCutout).padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+        modifier.fillMaxWidth().background(TopScrim).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).windowInsetsPadding(SideCutout).padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BarButton(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", onClick = onBack)
@@ -251,12 +289,32 @@ private fun ViewerTopBar(createdAt: Long, counter: String, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ViewerBottomBar(actions: HistoryEntryActions, modifier: Modifier = Modifier) {
+private fun ViewerBottomBar(
+    actions: HistoryEntryActions,
+    wide: Boolean,
+    modifier: Modifier = Modifier,
+    levels: @Composable (Modifier) -> Unit
+) {
+    val bar = modifier.fillMaxWidth().background(BottomScrim).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+        .windowInsetsPadding(SideCutout).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)
+    // Lanskap: tinggi layar sempit, jadi slider dan aksi berbagi satu baris.
+    if (wide) {
+        Row(bar, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            levels(Modifier.weight(1f))
+            ActionRow(actions, Modifier.weight(1f))
+        }
+    } else {
+        Column(bar, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            levels(Modifier.fillMaxWidth())
+            ActionRow(actions, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(actions: HistoryEntryActions, modifier: Modifier = Modifier) {
     var menuOpen by remember { mutableStateOf(false) }
-    Row(
-        modifier.fillMaxWidth().background(BottomScrim).windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).windowInsetsPadding(SideCutout).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BarAction(Icons.Filled.Share, "Bagikan", Modifier.weight(1f), actions.onShare)
         BarAction(Icons.Filled.Edit, "Edit ulang", Modifier.weight(1f), actions.onEditAgain)
         BarAction(Icons.Filled.Delete, "Hapus", Modifier.weight(1f), actions.onDelete)
@@ -271,6 +329,123 @@ private fun ViewerBottomBar(actions: HistoryEntryActions, modifier: Modifier = M
             }
         }
     }
+}
+
+/** Satu baris ramping: kecerahan layar penampil dan volume media. GIF tak bersuara, jadi hanya kecerahan. */
+@Composable
+private fun LevelStrip(
+    brightness: Float,
+    onBrightness: (Float) -> Unit,
+    showVolume: Boolean,
+    muted: Boolean,
+    onUnmute: () -> Unit,
+    onAdjusting: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val systemBrightness = remember {
+        Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / SYSTEM_BRIGHTNESS_MAX
+    }
+    val shownBrightness = (if (brightness < 0f) systemBrightness else brightness).coerceIn(0f, 1f)
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    // Tombol volume fisik ikut menggerakkan slider.
+    DisposableEffect(audio) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            }
+        }
+        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+        onDispose {
+            context.contentResolver.unregisterContentObserver(observer)
+            onAdjusting(false)
+        }
+    }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        LevelSlider(
+            icon = Icons.Filled.BrightnessMedium,
+            label = "Kecerahan",
+            fraction = shownBrightness,
+            onChange = { value ->
+                val level = value.coerceAtLeast(MIN_BRIGHTNESS)
+                onAdjusting(true)
+                onBrightness(level)
+                window?.let { it.attributes = it.attributes.apply { screenBrightness = level } }
+            },
+            onFinished = { onAdjusting(false) },
+            modifier = Modifier.weight(1f)
+        )
+        if (showVolume) {
+            val shownVolume = if (muted) 0f else volume.toFloat() / maxVolume
+            LevelSlider(
+                icon = if (shownVolume > 0f) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                label = "Volume",
+                fraction = shownVolume,
+                onChange = { value ->
+                    onAdjusting(true)
+                    if (muted) onUnmute()
+                    val target = (value * maxVolume).roundToInt()
+                    // Ditolak sistem bila mode Jangan Ganggu aktif.
+                    runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
+                        .onFailure { Log.w("VidsizeViewer", "setStreamVolume ditolak", it) }
+                    volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                },
+                onFinished = { onAdjusting(false) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LevelSlider(
+    icon: ImageVector,
+    label: String,
+    fraction: Float,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "$label ${(fraction * 100).roundToInt()}%",
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.labelSmall
+            )
+            ThinSlider(fraction, label, onChange, onFinished, Modifier.fillMaxWidth().height(32.dp))
+        }
+    }
+}
+
+/** Slider garis tipis bertombol bulat; dipakai bilah waktu, kecerahan, dan volume. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThinSlider(
+    fraction: Float,
+    description: String,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Slider(
+        value = fraction,
+        onValueChange = onChange,
+        onValueChangeFinished = onFinished,
+        enabled = enabled,
+        modifier = modifier.semantics { contentDescription = description },
+        thumb = { Box(Modifier.size(14.dp).background(Color.White, CircleShape)) },
+        track = {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f))) {
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Color.White))
+            }
+        }
+    )
 }
 
 @Composable
@@ -328,20 +503,20 @@ private fun ViewerPage(entry: VideoHistoryEntry, thumbnail: Bitmap?, active: Boo
     ) {
         val source = uri
         when {
-            active && source != null && entry.kind.startsWith("GIF") -> GifPage(source)
+            active && source != null && entry.kind.startsWith("GIF") -> GifPage(source, Modifier.fillMaxSize().padding(state.viewport))
             active && source != null -> VideoPage(source, state)
             thumbnail != null -> Image(
                 bitmap = remember(thumbnail) { thumbnail.asImageBitmap() },
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().padding(state.viewport)
             )
         }
     }
 }
 
 @Composable
-private fun GifPage(uri: Uri) {
+private fun GifPage(uri: Uri, modifier: Modifier) {
     val context = LocalContext.current
     val drawable by produceState<Drawable?>(initialValue = null, uri) {
         value = withContext(Dispatchers.IO) {
@@ -357,7 +532,7 @@ private fun GifPage(uri: Uri) {
                 it.start()
             }
         },
-        modifier = Modifier.fillMaxSize()
+        modifier = modifier
     )
 }
 
@@ -403,8 +578,8 @@ private fun VideoPage(uri: Uri, state: PageState) {
     val touchExploration = remember {
         context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
     }
-    LaunchedEffect(state.chrome, playing, scrubbing) {
-        if (state.chrome && playing && !scrubbing && !touchExploration) {
+    LaunchedEffect(state.chrome, playing, scrubbing, state.adjusting) {
+        if (state.chrome && playing && !scrubbing && !state.adjusting && !touchExploration) {
             delay(CONTROLS_TIMEOUT_MS)
             state.onChrome(false)
         }
@@ -425,7 +600,7 @@ private fun VideoPage(uri: Uri, state: PageState) {
         key(player) {
             AndroidView(
                 factory = { PlayerView(it).apply { this.player = player; useController = false } },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().padding(state.viewport)
             )
         }
         // Ketuk = tampil/sembunyi kontrol; ketuk ganda kiri/kanan = lompat 5 detik.
@@ -440,7 +615,7 @@ private fun VideoPage(uri: Uri, state: PageState) {
                 )
             }
         )
-        Chrome(visible = state.chrome) {
+        Chrome(visible = state.chrome, modifier = Modifier.padding(state.viewport)) {
             IconButton(
                 onClick = { togglePlay() },
                 modifier = Modifier.size(72.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape)
@@ -467,7 +642,6 @@ private fun VideoPage(uri: Uri, state: PageState) {
 }
 
 /** Bilah geser waktu: posisi, garis tipis bertombol bulat, durasi, dan bisukan. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Timeline(
     positionMs: Long,
@@ -480,23 +654,18 @@ private fun Timeline(
     val total = durationMs.coerceAtLeast(1L).toFloat()
     val fraction = (positionMs / total).coerceIn(0f, 1f)
     Row(
-        Modifier.fillMaxWidth().windowInsetsPadding(SideCutout).padding(start = 20.dp, end = 8.dp),
+        Modifier.fillMaxWidth().height(TIMELINE_HEIGHT).windowInsetsPadding(SideCutout).padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(clockLabel(positionMs), color = Color.White, style = MaterialTheme.typography.labelMedium)
-        Slider(
-            value = fraction,
-            onValueChange = { onScrub((it * total).toLong()) },
-            onValueChangeFinished = onScrubEnd,
-            enabled = durationMs > 0L,
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Geser waktu video" },
-            thumb = { Box(Modifier.size(14.dp).background(Color.White, CircleShape)) },
-            track = {
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f))) {
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Color.White))
-                }
-            }
+        ThinSlider(
+            fraction = fraction,
+            description = "Geser waktu video",
+            onChange = { onScrub((it * total).toLong()) },
+            onFinished = onScrubEnd,
+            modifier = Modifier.weight(1f),
+            enabled = durationMs > 0L
         )
         Text(clockLabel(durationMs), color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
         BarButton(

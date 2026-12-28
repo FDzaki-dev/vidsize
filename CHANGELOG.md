@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 165: slider kecerahan + volume
+
+- Penampil Riwayat: slider berlabel ramping; ruang bilah dicadangkan agar pratinjau tak tertutup.
+- Perbaiki peringatan Kotlin dan sisa SpotBugs run #105.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 164: jendela pratinjau penuh
 
 - Pratinjau Riwayat & layar penuh editor menutup area status bar/poni; isi tak lagi bergeser saat kontrol tampil/sembunyi.
@@ -81,10 +87,4 @@
 
 - Tombol dan progres Kompres pindah ke dok tetap di bawah.
 - Jarak halaman GIF dan Kompres disamakan dengan Resizer; kepala seksi Tingkat Kompresi.
-- NOT VERIFIED di CI/HP.
-
-## Batch 150: tab serempak dan thumbnail tak hitam
-
-- Warna teks dan garis bawah tab ikut meluncur bersama penanda.
-- Thumbnail hasil baru melewati bingkai pembuka yang hitam (coba detik 1 lalu 3).
 - NOT VERIFIED di CI/HP.

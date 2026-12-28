@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 164**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 165**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 164]
+## [RESUME POINT — Batch 165]
+FEAT slider kecerahan + volume di pratinjau Riwayat (user 28 Des 2026) -> SELESAI di ZIP v165, NOT VERIFIED -> NEXT: push; cek laporan (SpotBugs 0, KOTLIN_WARN PASS); di HP cek kedua slider, tombol volume fisik, GIF (kecerahan saja), lanskap, video 9:16. GOTCHA: kecerahan hanya `screenBrightness` jendela dialog (tanpa izin); ruang bilah = `viewport` tetap. Bug v163 (kliping/mendut) dikonfirmasi user teratasi di v164.
+
+## Sebelumnya (Batch 164)
 BUG pratinjau terpotong di atas + isi "mendut" saat kontrol tampil (rekaman user 28 Des 2026, v163) -> SELESAI di ZIP v164, NOT VERIFIED -> NEXT: push; cek laporan (SpotBugs harus 0); di HP ketuk tampil/sembunyi kontrol (potret+lanskap), layar penuh editor. GOTCHA: jendela Dialog penuh WAJIB `Window.fillPhysicalScreen()` (HistoryViewer.kt).
 
 ## Sebelumnya (Batch 163)

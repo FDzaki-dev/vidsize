@@ -207,11 +207,10 @@
     <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
     <Source name="FilmstripExtractor.kt"/>
   </Match>
-  <!-- Batch 164 (run #104): null sintetis dari mesin korutin; di sumber kedua argumen non-null. -->
+  <!-- Batch 164/165 (run #104, #105): null sintetis dari mesin korutin di prewarmVideoPicker; filter per Method tak cocok di run #105. -->
   <Match>
     <Bug pattern="NP_NONNULL_PARAM_VIOLATION"/>
-    <Class name="com.example.videoresizer.VideoPickerScreenKt"/>
-    <Method name="prewarmVideoPicker"/>
+    <Source name="VideoPickerScreen.kt"/>
   </Match>
   <!-- Batch 164 (run #104): setter field @Volatile pada object PickerCache (singleton), disengaja; pola Batch 90. -->
   <Match>

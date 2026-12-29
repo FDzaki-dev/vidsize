@@ -1,5 +1,10 @@
 # Changelog
 
+## Batch 175: umumkan selesai sebelum pratinjau
+
+- Selesai ekspor memunculkan lembar "Ekspor selesai"; pratinjau tak lagi terbuka sendiri.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 174: pratinjau hasil ekspor dalam app
 
 - Resize/GIF/Kompres: selesai ekspor langsung membuka penampil Riwayat; Galeri lewat "Lainnya".
@@ -78,10 +83,4 @@
 
 - Tombol beralih Daftar/Grid di header Riwayat; pilihan tersimpan.
 - Ubin seragam (thumbnail persegi, 2 baris teks), semua aksi lewat menu, mode pilih tetap jalan.
-- NOT VERIFIED di CI/HP.
-
-## Batch 160: pratinjau dan filmstrip sinkron saat ganti video
-
-- Pratinjau langsung menampilkan video baru (PlayerView dibuat per pemutar); status putar ikut direset.
-- Filmstrip: decode satu per satu, coba ulang dan cadangan decode agar tak kosong.
 - NOT VERIFIED di CI/HP.

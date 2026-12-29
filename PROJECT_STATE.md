@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 174**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 175**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 174]
+## [RESUME POINT — Batch 175]
+BUG pratinjau hasil terbuka tiba-tiba (rekaman user 29 Des 2026, v174 berjalan di HP) -> SELESAI di ZIP v175, NOT VERIFIED -> NEXT: push; di HP ekspor Resize/GIF/Kompres: lembar "Ekspor selesai" -> Lihat pratinjau / Nanti saja. GOTCHA: pratinjau hanya dibuka oleh ketukan user.
+
+## Sebelumnya (Batch 174)
 FEAT alur hasil ekspor = pratinjau dalam app dulu (user 29 Des 2026) -> SELESAI di ZIP v174, NOT VERIFIED -> NEXT: push; cek laporan; di HP ekspor Resize/GIF/Kompres (pratinjau terbuka sendiri, tutup, buka lagi, Buka di Galeri, Hapus). Terbuka: perkiraan ukuran Kompres meleset (screenshot: ~1,2 MB vs hasil 2,6 MB), butuh pengukuran. GOTCHA: `ExportResultActions` satu sumber; entri Riwayat harus ditulis SEBELUM state berkas hasil diisi.
 
 ## Sebelumnya (Batch 173)

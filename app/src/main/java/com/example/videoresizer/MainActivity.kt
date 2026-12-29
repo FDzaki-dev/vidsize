@@ -5340,9 +5340,9 @@ private fun StudioScreen(
 
 /**
  * Aksi hasil ekspor (Resize, GIF, Kompres). Alurnya pratinjau di dalam app dulu (penampil yang sama dengan Riwayat); Galeri perangkat
- * dibuka dari sana lewat "Lainnya". Pratinjau terbuka sendiri sekali per hasil.
+ * dibuka dari sana lewat "Lainnya". Selesai ekspor hanya diumumkan lewat lembar bawah (sekali per hasil); pratinjau dibuka oleh user.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ExportResultActions(
     outputFile: File,
@@ -5354,7 +5354,10 @@ private fun ExportResultActions(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var preview by remember(outputFile) { mutableStateOf<VideoHistoryEntry?>(null) }
-    var autoOpened by rememberSaveable(outputFile.absolutePath) { mutableStateOf(false) }
+    var announced by rememberSaveable(outputFile.absolutePath) { mutableStateOf(false) }
+    var finished by remember(outputFile) { mutableStateOf<VideoHistoryEntry?>(null) }
+    var sizeBytes by remember(outputFile) { mutableLongStateOf(0L) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showDetail by remember(outputFile) { mutableStateOf(false) }
     var confirmDelete by remember(outputFile) { mutableStateOf(false) }
 
@@ -5362,9 +5365,43 @@ private fun ExportResultActions(
         VideoHistoryStore.getAll(context).firstOrNull { it.outputFilePath == outputFile.absolutePath }
     }
     LaunchedEffect(outputFile) {
-        if (!autoOpened) {
-            preview = findEntry()
-            autoOpened = true
+        if (!announced) {
+            sizeBytes = withContext(Dispatchers.IO) { outputFile.length() }
+            finished = findEntry()
+            announced = true
+        }
+    }
+
+    finished?.let { done ->
+        ModalBottomSheet(onDismissRequest = { finished = null }, sheetState = sheetState) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                Text("Ekspor selesai", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(formatFileSize(sizeBytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ReliefButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        // Lembar turun dulu, baru pratinjau naik: peralihannya terlihat, tidak melompat.
+                        scope.launch {
+                            sheetState.hide()
+                            finished = null
+                            preview = done
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Lihat pratinjau") }
+                ReliefTextButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    scope.launch {
+                        sheetState.hide()
+                        finished = null
+                    }
+                }) { Text("Nanti saja") }
+            }
         }
     }
 

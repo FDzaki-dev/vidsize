@@ -2406,26 +2406,18 @@ private fun ResizerScreen(
                                 }
                             }
 
-                            if (outputFile != null || galleryUri != null) {
+                            outputFile?.let { file ->
                                 Spacer(Modifier.height(10.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                                ) {
-                                    // Gallery integration: opens straight in the
-                                    // user's default Gallery/video app when we
-                                    // successfully published to MediaStore.
-                                    galleryUri?.let { uri ->
-                                        ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, uri) }) {
-                                            Text("Buka di Galeri")
-                                        }
+                                ExportResultActions(
+                                    outputFile = file,
+                                    onShare = { shareVideo(context, file) },
+                                    onDeleted = {
+                                        outputFile = null
+                                        galleryUri = null
+                                        resultThumbnailFile = null
+                                        resultMessage = "Hasil dihapus."
                                     }
-                                    outputFile?.let { file ->
-                                        ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, file) }) {
-                                            Text("Bagikan")
-                                        }
-                                    }
-                                }
+                                )
                             }
                         }
                     }
@@ -5347,6 +5339,102 @@ private fun StudioScreen(
 }
 
 /**
+ * Aksi hasil ekspor (Resize, GIF, Kompres). Alurnya pratinjau di dalam app dulu (penampil yang sama dengan Riwayat); Galeri perangkat
+ * dibuka dari sana lewat "Lainnya". Pratinjau terbuka sendiri sekali per hasil.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExportResultActions(
+    outputFile: File,
+    onShare: () -> Unit,
+    onDeleted: () -> Unit,
+    extra: @Composable () -> Unit = {}
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var preview by remember(outputFile) { mutableStateOf<VideoHistoryEntry?>(null) }
+    var autoOpened by rememberSaveable(outputFile.absolutePath) { mutableStateOf(false) }
+    var showDetail by remember(outputFile) { mutableStateOf(false) }
+    var confirmDelete by remember(outputFile) { mutableStateOf(false) }
+
+    suspend fun findEntry(): VideoHistoryEntry? = withContext(Dispatchers.IO) {
+        VideoHistoryStore.getAll(context).firstOrNull { it.outputFilePath == outputFile.absolutePath }
+    }
+    LaunchedEffect(outputFile) {
+        if (!autoOpened) {
+            preview = findEntry()
+            autoOpened = true
+        }
+    }
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ReliefButton(onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            scope.launch {
+                val entry = findEntry()
+                if (entry != null) {
+                    preview = entry
+                } else {
+                    android.widget.Toast.makeText(context, "Pratinjau tidak tersedia untuk hasil ini.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }) { Text("Pratinjau hasil") }
+        ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onShare() }) { Text("Bagikan") }
+        extra()
+    }
+
+    val entry = preview ?: return
+    HistoryViewer(
+        entries = listOf(entry),
+        startId = entry.id,
+        thumbnailFor = { null },
+        actionsFor = {
+            HistoryEntryActions(
+                onShare = onShare,
+                // Pengaturan masih ada di layar editor: cukup tutup pratinjau.
+                onEditAgain = { preview = null },
+                onOpenInGallery = entry.publicUri?.let { uriString ->
+                    {
+                        if (entry.kind == "GIF") {
+                            openGifInGallery(context, Uri.parse(uriString))
+                        } else {
+                            openInGallery(context, Uri.parse(uriString))
+                        }
+                    }
+                },
+                onShowDetail = { showDetail = true },
+                onCopyName = { copyHistoryName(context, entry) },
+                onDelete = { confirmDelete = true }
+            )
+        },
+        onDismiss = { preview = null }
+    )
+    if (showDetail) HistoryDetailDialog(entry = entry, onDismiss = { showDetail = false })
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus hasil ini?") },
+            text = { Text("Entri Riwayat dan berkas hasil di dalam app akan dihapus permanen. Salinan di Galeri tidak ikut terhapus.") },
+            confirmButton = {
+                ReliefTextButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    confirmDelete = false
+                    preview = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { VideoHistoryStore.deleteWithFiles(context, entry) }
+                        onDeleted()
+                    }
+                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                ReliefTextButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); confirmDelete = false }) { Text("Batal") }
+            }
+        )
+    }
+}
+
+/**
  * Batch 131: true bila [uri] bisa dibuka dan berdurasi > 0. PERF: setDataSource()/extractMetadata() = blocking I/O -> panggil dari
  * Dispatchers.IO (Main tak terblokir).
  */
@@ -6508,7 +6596,6 @@ private fun GifScreen(
                 val summary = resultSummary
                 val savedGifFile = resultFile
                 if (summary != null && savedGifFile != null) {
-                    val savedGalleryUri = galleryUri
                     DepthCard(shape = MaterialTheme.shapes.large) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("GIF selesai", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -6522,14 +6609,15 @@ private fun GifScreen(
                                 Text(warn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             }
                             Spacer(Modifier.height(6.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.horizontalScroll(rememberScrollState())
-                            ) {
-                                ReliefButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); shareGifFile(context, savedGifFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
-                                if (savedGalleryUri != null) {
-                                    ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openGifInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
+                            ExportResultActions(
+                                outputFile = savedGifFile,
+                                onShare = { shareGifFile(context, savedGifFile) },
+                                onDeleted = {
+                                    resultFile = null
+                                    galleryUri = null
+                                    resultSummary = null
                                 }
+                            ) {
                                 if (resultDetail != null) {
                                     ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); showResultDetail = true }) { Text("Detail", maxLines = 1, softWrap = false) }
                                 }
@@ -6667,6 +6755,40 @@ private fun GifScreen(
                                         val publicUri = withContext(Dispatchers.IO) {
                                             PublicMovieExporter.publishImage(context, outFile, outFile.name)
                                         }
+                                        // Studio history entry (Batch 12).
+                                        // thumbnailPath deliberately points
+                                        // at the GIF file itself rather than
+                                        // a separately-extracted static
+                                        // frame: BitmapFactory.decodeFile
+                                        // (what StudioEntryCard already
+                                        // uses for the thumbnail) happily
+                                        // reads a GIF's first frame as a
+                                        // plain Bitmap, so no extra
+                                        // thumbnail-generation step is
+                                        // needed the way the video path
+                                        // needs extractVideoThumbnail.
+                                        withContext(Dispatchers.IO) {
+                                            VideoHistoryStore.add(
+                                                context,
+                                                VideoHistoryEntry(
+                                                    id = UUID.randomUUID().toString(),
+                                                    createdAt = System.currentTimeMillis(),
+                                                    outputFilePath = outFile.absolutePath,
+                                                    thumbnailPath = outFile.absolutePath,
+                                                    sourceUri = uri.toString(),
+                                                    aspectRatioName = AspectRatioOption.ORIGINAL.name,
+                                                    resolutionName = ResolutionOption.ORIGINAL.name,
+                                                    rotationName = RotationOption.NONE.name,
+                                                    muteAudio = false,
+                                                    trimStartMs = startMs,
+                                                    trimEndMs = endMs,
+                                                    publicUri = publicUri?.toString(),
+                                                    kind = "GIF",
+                                                    gifFps = fps,
+                                                    gifWidthPx = effectiveWidth
+                                                )
+                                            )
+                                        }
                                         resultFile = outFile
                                         galleryUri = publicUri
                                         resultDetail = GifResultDetail(
@@ -6712,40 +6834,6 @@ private fun GifScreen(
                                             passLog = if (targetEnabled) result.passLog else null
                                         )
                                         message = null
-                                        // Studio history entry (Batch 12).
-                                        // thumbnailPath deliberately points
-                                        // at the GIF file itself rather than
-                                        // a separately-extracted static
-                                        // frame: BitmapFactory.decodeFile
-                                        // (what StudioEntryCard already
-                                        // uses for the thumbnail) happily
-                                        // reads a GIF's first frame as a
-                                        // plain Bitmap, so no extra
-                                        // thumbnail-generation step is
-                                        // needed the way the video path
-                                        // needs extractVideoThumbnail.
-                                        withContext(Dispatchers.IO) {
-                                            VideoHistoryStore.add(
-                                                context,
-                                                VideoHistoryEntry(
-                                                    id = UUID.randomUUID().toString(),
-                                                    createdAt = System.currentTimeMillis(),
-                                                    outputFilePath = outFile.absolutePath,
-                                                    thumbnailPath = outFile.absolutePath,
-                                                    sourceUri = uri.toString(),
-                                                    aspectRatioName = AspectRatioOption.ORIGINAL.name,
-                                                    resolutionName = ResolutionOption.ORIGINAL.name,
-                                                    rotationName = RotationOption.NONE.name,
-                                                    muteAudio = false,
-                                                    trimStartMs = startMs,
-                                                    trimEndMs = endMs,
-                                                    publicUri = publicUri?.toString(),
-                                                    kind = "GIF",
-                                                    gifFps = fps,
-                                                    gifWidthPx = effectiveWidth
-                                                )
-                                            )
-                                        }
                                     }
                                     is GifExportResult.Failure -> {
                                         message = "Gagal membuat GIF: ${result.reason}"
@@ -7337,7 +7425,7 @@ private fun CompressorScreen(
                                                                 ((1.0 - size.toDouble() / originalClipSizeBytes.toDouble()) * 100.0).coerceIn(0.0, 99.0).roundToInt()
                                                                 } else 0
                                                                 val doneMessage = if (publicUri != null) {
-                                                                "Selesai. Tersimpan di Galeri > Movies > VideoResizer. Ukuran turun $savedPercent% (${formatFileSize(size)})."
+                                                                "Selesai. Tersimpan di Galeri > Movies > VideoResizer. Ukuran turun $savedPercent%, menjadi ${formatFileSize(size)}."
                                                                 } else {
                                                                 "Selesai (${formatFileSize(size)}, turun $savedPercent%), tapi gagal disalin ke galeri publik. Tetap tersedia lewat tombol Share di bawah."
                                                                 }
@@ -7432,7 +7520,7 @@ private fun CompressorScreen(
                             Text("~${formatFileSize(estimatedNewSizeBytes)}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                         }
                         Text(
-                            "Hemat sekitar ${savedPercent.roundToInt()}% — encode H.265, resolusi & kualitas tampilan tetap sama. Perkiraan kasar, ukuran hasil akhir bisa sedikit berbeda.",
+                            "Hemat sekitar ${savedPercent.roundToInt()}% — encode H.265, resolusi & kualitas tampilan tetap sama. Ini perkiraan kasar; ukuran akhir bergantung encoder HP dan bisa jauh berbeda.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -7443,20 +7531,16 @@ private fun CompressorScreen(
                     Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground)
                 }
 
-                if (resultFile != null) {
-                    val savedFile = resultFile
-                    val savedGalleryUri = galleryUri
-                    if (savedFile != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            ReliefButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); shareVideo(context, savedFile) }) { Text("Bagikan", maxLines = 1, softWrap = false) }
-                            if (savedGalleryUri != null) {
-                                ReliefOutlinedButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); openInGallery(context, savedGalleryUri) }) { Text("Buka di Galeri", maxLines = 1, softWrap = false) }
-                            }
+                resultFile?.let { savedFile ->
+                    ExportResultActions(
+                        outputFile = savedFile,
+                        onShare = { shareVideo(context, savedFile) },
+                        onDeleted = {
+                            resultFile = null
+                            galleryUri = null
+                            message = "Hasil dihapus."
                         }
-                    }
+                    )
                 }
                 }
             }

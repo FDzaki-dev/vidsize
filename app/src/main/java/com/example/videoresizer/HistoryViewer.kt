@@ -336,9 +336,12 @@ private fun ViewerTopBar(
             Text(day, color = Color.White, style = MaterialTheme.typography.titleSmall)
             Text(time, color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.bodySmall)
         }
-        BarButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Video sebelumnya", enabled = index > 0, alpha = 0.65f) { onStep(-1) }
-        Text("${index + 1} / $total", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
-        BarButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Video berikutnya", enabled = index < total - 1, alpha = 0.65f) { onStep(1) }
+        // Satu entri (pratinjau hasil ekspor): tak ada yang bisa dipindah.
+        if (total > 1) {
+            BarButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Video sebelumnya", enabled = index > 0, alpha = 0.65f) { onStep(-1) }
+            Text("${index + 1} / $total", color = Color.White.copy(alpha = 0.65f), style = MaterialTheme.typography.labelMedium)
+            BarButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Video berikutnya", enabled = index < total - 1, alpha = 0.65f) { onStep(1) }
+        }
     }
 }
 

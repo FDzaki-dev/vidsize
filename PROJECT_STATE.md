@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 173**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 174**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 173]
+## [RESUME POINT — Batch 174]
+FEAT alur hasil ekspor = pratinjau dalam app dulu (user 29 Des 2026) -> SELESAI di ZIP v174, NOT VERIFIED -> NEXT: push; cek laporan; di HP ekspor Resize/GIF/Kompres (pratinjau terbuka sendiri, tutup, buka lagi, Buka di Galeri, Hapus). Terbuka: perkiraan ukuran Kompres meleset (screenshot: ~1,2 MB vs hasil 2,6 MB), butuh pengukuran. GOTCHA: `ExportResultActions` satu sumber; entri Riwayat harus ditulis SEBELUM state berkas hasil diisi.
+
+## Sebelumnya (Batch 173)
 BUG suara app lain tetap jalan saat pratinjau diputar (user 29 Des 2026) -> SELESAI di ZIP v173, NOT VERIFIED -> NEXT: push; cek laporan; di HP putar musik lalu buka pratinjau Riwayat + editor; putar musik lagi (tombol harus jadi Putar); bisukan; telepon/notifikasi. GOTCHA: `PREVIEW_AUDIO` (HistoryViewer.kt) satu sumber; `isPlaying` editor dibaca dari `playWhenReady`.
 
 ## Sebelumnya (Batch 172)

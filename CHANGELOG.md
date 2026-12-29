@@ -1,5 +1,11 @@
 # Changelog
 
+## Batch 174: pratinjau hasil ekspor dalam app
+
+- Resize/GIF/Kompres: selesai ekspor langsung membuka penampil Riwayat; Galeri lewat "Lainnya".
+- Tombol hasil tak lagi terpotong; teks ukuran Kompres diperjelas.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 173: fokus audio
 
 - Pratinjau (Riwayat + editor) merebut fokus audio saat bersuara; jeda sendiri bila app lain mengambilnya.
@@ -78,11 +84,4 @@
 
 - Pratinjau langsung menampilkan video baru (PlayerView dibuat per pemutar); status putar ikut direset.
 - Filmstrip: decode satu per satu, coba ulang dan cadangan decode agar tak kosong.
-- NOT VERIFIED di CI/HP.
-
-## Batch 159: pemuatan konten dipercepat
-
-- Pemilih video: daftar disiapkan saat app dibuka dan di-cache; thumbnail di-cache.
-- Filmstrip trim: muncul bertahap, memakai keyframe, bisa dibatalkan, di-cache.
-- Riwayat: daftar tampil dulu, pemangkasan berkas hilang menyusul.
 - NOT VERIFIED di CI/HP.

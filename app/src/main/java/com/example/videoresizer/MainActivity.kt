@@ -3613,6 +3613,7 @@ private fun VideoEditorPreview(
     val haptic = LocalHapticFeedback.current
     val exoPlayer = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
+            setAudioAttributes(PREVIEW_AUDIO, true)
             setMediaItem(MediaItem.fromUri(uri))
             // Batch 99: geser/ketuk linimasa memindahkan pratinjau secara langsung -> lompat ke keyframe terdekat (cepat, mulus).
             setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
@@ -3656,8 +3657,16 @@ private fun VideoEditorPreview(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        // Fokus audio direbut/ditolak -> ExoPlayer jeda sendiri; tombol harus ikut.
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady) isPlaying = false
+            }
+        }
+        exoPlayer.addListener(listener)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
     }
@@ -3710,7 +3719,8 @@ private fun VideoEditorPreview(
             playFromTrimStart = false
             exoPlayer.play()
         }
-        isPlaying = !isPlaying
+        // Baca dari pemutar (bukan membalik nilai lama): listener sudah bisa mengubahnya, dan fokus audio bisa ditolak.
+        isPlaying = exoPlayer.playWhenReady
         controlsVisible = true
     }
 

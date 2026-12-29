@@ -52,6 +52,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -110,6 +112,13 @@ private const val NOTICE_FADE_IN_MS = 120
 private const val NOTICE_FADE_OUT_MS = 220
 private const val SYSTEM_BRIGHTNESS_MAX = 255f
 private val TIMELINE_HEIGHT = 48.dp
+
+/**
+ * Atribut audio kedua pemutar pratinjau. Dipasang dengan `handleAudioFocus = true` agar ExoPlayer meminta fokus audio saat memutar
+ * (musik/video app lain berhenti) dan jeda sendiri bila fokus direbut app lain.
+ */
+internal val PREVIEW_AUDIO: AudioAttributes =
+    AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
 
 /** Aksi satu entri Riwayat; satu sumber untuk kartu daftar, ubin grid, dan pratinjau layar penuh. */
 internal class HistoryEntryActions(
@@ -689,12 +698,24 @@ private fun VideoPage(uri: Uri, state: PageState) {
             }
         }
         owner.lifecycle.addObserver(observer)
+        // Fokus audio direbut/ditolak -> ExoPlayer jeda sendiri; tombol harus ikut.
+        val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                playing = playWhenReady
+            }
+        }
+        player.addListener(listener)
         onDispose {
             owner.lifecycle.removeObserver(observer)
+            player.removeListener(listener)
             player.release()
         }
     }
-    LaunchedEffect(player, state.muted) { player.volume = if (state.muted) 0f else 1f }
+    // Dibisukan = tak meminta fokus, sehingga musik app lain tetap jalan.
+    LaunchedEffect(player, state.muted) {
+        player.volume = if (state.muted) 0f else 1f
+        player.setAudioAttributes(PREVIEW_AUDIO, !state.muted)
+    }
     // Posisi hanya dipantau selama kontrol terlihat.
     LaunchedEffect(player, state.chrome, playing) {
         do {

@@ -1,5 +1,10 @@
 # Changelog
 
+## Batch 173: fokus audio
+
+- Pratinjau (Riwayat + editor) merebut fokus audio saat bersuara; jeda sendiri bila app lain mengambilnya.
+- NOT VERIFIED di CI/HP.
+
 ## Batch 172: bayangan tipis ikon putar
 
 - Ikon putar/jeda dan mundur/maju diberi bayangan tipis agar terbaca di video terang.
@@ -80,10 +85,4 @@
 - Pemilih video: daftar disiapkan saat app dibuka dan di-cache; thumbnail di-cache.
 - Filmstrip trim: muncul bertahap, memakai keyframe, bisa dibatalkan, di-cache.
 - Riwayat: daftar tampil dulu, pemangkasan berkas hilang menyusul.
-- NOT VERIFIED di CI/HP.
-
-## Batch 158: senja orbital Cosmic Dusk
-
-- Pegunungan + matahari terbit diganti lengkung planet, pita atmosfer, bintang senja, dan satelit kecil.
-- Temuan SpotBugs run #98 (`IM_BAD_CHECK_FOR_ODD`) hilang bersama kode pegunungan.
 - NOT VERIFIED di CI/HP.

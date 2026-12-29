@@ -1,11 +1,14 @@
 # PROJECT_STATE.md — Vidsize
 
-Snapshot operasional TERKINI per **Batch 172**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
+Snapshot operasional TERKINI per **Batch 173**. Hanya fakta terverifikasi yang masih berlaku; BUKAN changelog/arsip/transkrip.
 Hierarki konteks: ZIP/source terbaru > file ini > README.md > CHANGELOG.md.
 Pemeliharaan: saat informasi berubah, GANTI entri lamanya (jangan append riwayat per batch). Riwayat -> `CHANGELOG.md` (15 batch terakhir; lebih lama ada di git).
 Task polishing UI/UX: baca juga `docs/MICRO_POLISH_GUIDE.md`.
 
-## [RESUME POINT — Batch 172]
+## [RESUME POINT — Batch 173]
+BUG suara app lain tetap jalan saat pratinjau diputar (user 29 Des 2026) -> SELESAI di ZIP v173, NOT VERIFIED -> NEXT: push; cek laporan; di HP putar musik lalu buka pratinjau Riwayat + editor; putar musik lagi (tombol harus jadi Putar); bisukan; telepon/notifikasi. GOTCHA: `PREVIEW_AUDIO` (HistoryViewer.kt) satu sumber; `isPlaying` editor dibaca dari `playWhenReady`.
+
+## Sebelumnya (Batch 172)
 UI bayangan tipis pada ikon putar/lompat (user 29 Des 2026) -> ZIP v172, NOT VERIFIED -> NEXT: push; cek laporan; di HP cek ikon di video berlatar putih. GOTCHA: `ShadowedIcon` = salinan bergeser, tanpa blur.
 
 ## Sebelumnya (Batch 171)
